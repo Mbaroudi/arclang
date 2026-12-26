@@ -122,7 +122,7 @@ struct Mapper<'g> {
     kinds: HashMap<String, &'static str>,
     taken: HashSet<String>,
     /// References said by dependencies named after ArcLang keys
-    /// (`dependency involves from A to B`): source element id -> (key, target id).
+    /// (`#involves dependency from A to B`): source element id -> (key, target id).
     dependency_attrs: HashMap<String, Vec<(String, String)>>,
     /// (performer element id, performed element id) of every `perform`.
     performances: Vec<(String, String)>,
@@ -216,6 +216,18 @@ impl<'g> Mapper<'g> {
     fn description(element: &Element) -> Option<String> {
         let exported = Self::exported_doc(element).map(|(n, r)| format!("{n} ({r})"));
         element.docs.iter().find(|d| exported.as_deref() != Some(d.as_str())).cloned()
+    }
+
+    /// The kind of a dependency: the metadata it carries besides `Trace`
+    /// (`#involves dependency from a to b`), else, as exports before #294
+    /// wrote it, its name (`dependency involves from a to b`).
+    fn dependency_kind(dependency: &Element) -> Option<String> {
+        dependency
+            .metadata
+            .iter()
+            .find(|m| !m.eq_ignore_ascii_case("Trace"))
+            .or(dependency.name.as_ref())
+            .map(|kind| kind.to_ascii_lowercase())
     }
 
     fn has_metadata(element: &Element, names: &[&str]) -> bool {
@@ -1376,7 +1388,7 @@ impl<'g> Mapper<'g> {
     /// involves, realizes, is owned by...: kept by their source element.
     fn collect_dependency_attributes(&mut self) {
         for dependency in self.graph.of_kinds(&["Dependency"]) {
-            let Some(name) = dependency.name.as_deref().map(str::to_ascii_lowercase) else { continue };
+            let Some(name) = Self::dependency_kind(dependency) else { continue };
             if !REFERENCE_KEYS.contains(&name.as_str()) || Self::has_metadata(dependency, &["Trace"]) {
                 continue;
             }
@@ -1981,7 +1993,7 @@ impl<'g> Mapper<'g> {
 
     fn chain(&mut self, chain: &Element, keyword: &str) {
         let id = self.remember(&chain.id, Self::identity_id(chain), "FunctionalChain");
-        // The steps, then what a `dependency involves` adds (the exchanges of the chain).
+        // The steps, then what an `#involves dependency` adds (the exchanges of the chain).
         let mut steps = self.chain_steps(chain);
         for (key, target) in self.dependency_attrs.get(&chain.id).cloned().unwrap_or_default() {
             if key == "involves" {
@@ -2727,7 +2739,7 @@ impl<'g> Mapper<'g> {
                     }
                     "allocates".to_string()
                 }
-                _ => relation.name.clone().unwrap_or_else(|| "refines".to_string()).to_ascii_lowercase(),
+                _ => Self::dependency_kind(relation).unwrap_or_else(|| "refines".to_string()),
             };
             // A dependency under a reference key is the source's attribute
             // (`realizes: ...`), unless it is marked as a trace.
