@@ -30,11 +30,25 @@ fn a_model_without_header_or_name_is_the_package_model() {
 fn a_trace_is_a_dependency_with_the_trace_metadata() {
     let text = flagship();
     // A trace that says something carries the metadata in its body, with what it says.
-    assert!(text.contains("    dependency realizes from 'AEB System - Functional View'::'SF-AcquireSensorData' to 'Emergency Braking - Operational View'::'OE-Vehicle'::'OA-MonitorEnvironment' { @Trace { rationale = "), "trace realizes: {text}");
+    assert!(text.contains("    #realizes dependency from 'AEB System - Functional View'::'SF-AcquireSensorData' to 'Emergency Braking - Operational View'::'OE-Vehicle'::'OA-MonitorEnvironment' { @Trace { rationale = "), "trace realizes: {text}");
     // One that says nothing but its ends is told by the prefix.
     let bare = exported("system_analysis \"SA\" {\n  requirement \"REQ-1\" { description: \"x\" }\n  function \"F\" { id: \"SF-1\" }\n}\ntrace \"SF-1\" implements \"REQ-1\" { }\n");
-    assert!(bare.lines().any(|l| l.trim_start().starts_with("#Trace dependency implements from ")), "{bare}");
-    assert!(!text.lines().any(|l| l.trim_start().starts_with("dependency realizes from 'SF-")), "a realizes trace is not an attribute");
+    assert!(bare.lines().any(|l| l.trim_start().starts_with("#Trace #implements dependency from ")), "{bare}");
+    assert!(!text.lines().any(|l| l.trim_start().starts_with("#realizes dependency from 'SF-")), "a realizes trace is not an attribute");
+}
+
+// Issue #294: the kind of a dependency is its metadata, not its name, or two
+// dependencies of one kind in a package are a name conflict in SysML v2.
+#[test]
+fn dependencies_of_one_kind_carry_no_name() {
+    let text = exported(
+        "operational_analysis \"OA\" {\n  actor \"Player\" { id: \"OA-P\" }\n  entity \"Game\" { id: \"OE-G\" }\n  operational_capability \"Play\" { id: \"OC-1\" involves: [\"OA-P\", \"OE-G\"] }\n}\n",
+    );
+    let involves: Vec<&str> = text.lines().map(str::trim_start).filter(|l| l.contains("dependency") && l.contains("'OC-1'")).collect();
+    assert_eq!(involves.len(), 2, "{text}");
+    assert!(involves.iter().all(|l| l.starts_with("#involves dependency from 'OC-1' to ")), "{involves:?}");
+    // The kind is a metadata definition of the profile, declared once.
+    assert_eq!(text.matches("metadata def involves;").count(), 1, "{text}");
 }
 
 #[test]
