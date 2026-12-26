@@ -184,3 +184,16 @@ test('a layout that leaves an edge unrouted is redone without edge wrapping', as
   assert.equal(calls[1].layoutOptions['elk.layered.wrapping.strategy'], undefined, 'without wrapping');
   assert.ok(laidOut.edges[0].sections, 'the edge is routed');
 });
+
+// Issue #296: two elements of one name are told apart by their id on hover.
+test('the tooltip of a box or an exchange gives the model id, not when it is the name', async () => {
+  const named = (id, name, extra = {}) => node(id, { labels: [{ text: name }], arc: { kind: 'logical_component', realizes: [], properties: { id, ...extra } } });
+  const exchange = { ...edge('ce:Moves', 'LC-A', 'LC-B'), labels: [{ text: 'Moves', width: 20, height: 12 }] };
+  exchange.arc = { ...exchange.arc, properties: { id: 'LCE-MOVES' } };
+  const laid = await new ELK().layout(graph('lab', [named('LC-A', 'Game'), named('LC-B', 'Game'), named('Plain', 'Plain')], [exchange]));
+  const { svg } = renderSvg(laid);
+  assert.match(svg, /<title>[^<]*: Game \(LC-A\)<\/title>/);
+  assert.match(svg, /<title>[^<]*: Game \(LC-B\)<\/title>/);
+  assert.match(svg, /<title>[^<]*: Moves \(LCE-MOVES\)[^<]*<\/title>/);
+  assert.doesNotMatch(svg, /Plain \(Plain\)/);
+});
