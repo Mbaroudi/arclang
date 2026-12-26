@@ -74,7 +74,7 @@ pub(super) fn build(model: &Model) -> Option<(Diagram, Vec<String>)> {
                 &target,
                 &name,
                 item,
-                BTreeMap::new(),
+                super::builder::with_model_id(BTreeMap::new(), &exchange.id, &name),
             );
         }
         for interface in &la.interfaces {
@@ -148,7 +148,7 @@ fn add_junction(builder: &mut Builder, exchange: &ast::ComponentExchange, name: 
     let hub = builder.whole(junction);
     let item = Some(exchange.exchange_item.clone()).filter(|i| !i.is_empty() && i != UNSPECIFIED_ITEM);
     // The legs of an exchange of n ends have no direction of their own.
-    let undirected = BTreeMap::from([("undirected".to_string(), "true".to_string())]);
+    let undirected = super::builder::with_model_id(BTreeMap::from([("undirected".to_string(), "true".to_string())]), &exchange.id, name);
     for end in &resolved {
         builder.add_edge(EdgeKind::ComponentExchange, end, &hub, name, item.clone(), undirected.clone());
     }

@@ -120,6 +120,7 @@ impl Builder {
         } else {
             element_id
         };
+        let properties = with_model_id(properties, element_id, name);
         if let Some(holder) = self.node_by_element.get(element_id).copied() {
             let other = self.drafts[holder].node.name.clone();
             self.report(format!(
@@ -648,6 +649,20 @@ pub(super) fn identity<'a>(
     text(attributes, "id")
         .filter(|id| !id.is_empty())
         .unwrap_or(fallback)
+}
+
+/// The `id` the model gives an element, among its display properties, for
+/// the reader to tell apart two elements of one name (#296). Not when it is
+/// the name itself, nor a mark of the diagram's own (`X#junction`).
+pub(super) fn with_model_id(
+    mut properties: BTreeMap<String, String>,
+    id: &str,
+    name: &str,
+) -> BTreeMap<String, String> {
+    if !id.is_empty() && id != name && !id.contains('#') {
+        properties.entry("id".to_string()).or_insert_with(|| id.to_string());
+    }
+    properties
 }
 
 /// Every attribute of an element as display properties, except its `id`.

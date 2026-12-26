@@ -129,6 +129,8 @@ fn add_exchanges(
         if let Some(protocol) = &exchange.protocol {
             edge_properties.insert("protocol".to_string(), protocol.clone());
         }
+        let id = text(&exchange.attributes, "id").unwrap_or_default();
+        let edge_properties = super::builder::with_model_id(edge_properties, id, &name);
         builder.add_edge(kind, &source, &target, &name, None, edge_properties);
     }
 }
