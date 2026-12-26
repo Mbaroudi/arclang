@@ -71,7 +71,7 @@ pub(super) fn write(e: &mut Exporter<'_>) {
     }
     let scope = Scope::from_model(model);
     for constraint in &model.constraints {
-        let head = text::declared(&constraint.id, &constraint.name);
+        let head = e.declared(&constraint.id, &constraint.name);
         match expression(e, &constraint.expression, &scope, true) {
             Ok(written) => e.block(&format!("assert constraint {head}"), |e| {
                 e.header("Constraint", &constraint.attributes, &[]);

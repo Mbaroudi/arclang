@@ -185,7 +185,7 @@ fn logical_component(e: &mut Exporter<'_>, component: &LogicalComponent) {
             e.block(&format!("{metadata}part def {definition}{specializes}"), |e| own_features(e, component, &skip));
             typing = format!(" : {definition}");
         }
-        e.block(&format!("variation part {}{typing}{bounds}", text::declared(&id, &component.name)), |e| {
+        e.block(&format!("variation part {}{typing}{bounds}", e.declared(&id, &component.name)), |e| {
             for sub in &component.sub_components {
                 logical_component(e, sub);
             }
@@ -193,7 +193,7 @@ fn logical_component(e: &mut Exporter<'_>, component: &LogicalComponent) {
         return;
     }
     let variant = if crate::compiler::variability::is_variant(&component.attributes) { "variant " } else { "" };
-    e.block(&format!("{metadata}{variant}part {}{typing}{bounds}", text::declared(&id, &component.name)), |e| {
+    e.block(&format!("{metadata}{variant}part {}{typing}{bounds}", e.declared(&id, &component.name)), |e| {
         own_features(e, component, &skip);
         for sub in &component.sub_components {
             logical_component(e, sub);
@@ -212,7 +212,7 @@ fn occurrences(e: &mut Exporter<'_>, occurrences: &[Occurrence], owner: &HashMap
             OccurrenceKind::Snapshot => "Snapshot",
         };
         let id = occurrence.attributes.get("id").and_then(|v| v.as_string()).unwrap_or("");
-        e.block(&format!("{} {}", occurrence.kind.keyword(), text::declared(id, &occurrence.name)), |e| {
+        e.block(&format!("{} {}", occurrence.kind.keyword(), e.declared(id, &occurrence.name)), |e| {
             if let Some(description) = occurrence.attributes.get("description").and_then(|d| d.as_string()) {
                 e.line(&text::doc(description));
             }
@@ -332,7 +332,7 @@ fn physical(e: &mut Exporter<'_>, pa: &PhysicalArchitecture) {
             flow(e, &exchange.id, exchange.label.as_deref().unwrap_or(""), &exchange.data_type, &exchange.from_port, &exchange.to_port);
         }
         for path in &pa.paths {
-            e.block(&format!("#Path part {}", text::declared(&path.id, &path.name)), |e| e.header("PhysicalPath", &path.attributes, &[]));
+            e.block(&format!("#Path part {}", e.declared(&path.id, &path.name)), |e| e.header("PhysicalPath", &path.attributes, &[]));
             for involved in &path.involves {
                 super::relations::dependency(e, "involves", &path.id, involved);
             }
@@ -357,7 +357,7 @@ fn physical_node(e: &mut Exporter<'_>, node: &PhysicalNode) {
     let metadata = if actor { "#Node #Actor" } else { "#Node" };
     let (bounds, stated) = super::multiplicity("PhysicalNode", &node.attributes);
     let typing = e.typing(&node.attributes);
-    e.block(&format!("{metadata} part {}{typing}{bounds}", text::declared(&id, &node.name)), |e| {
+    e.block(&format!("{metadata} part {}{typing}{bounds}", e.declared(&id, &node.name)), |e| {
         e.header("PhysicalNode", &node.attributes, &["actor", stated.unwrap_or("")]);
         for (key, value) in [("processor", &node.processor), ("memory", &node.memory)] {
             if let Some(value) = value {
@@ -375,7 +375,7 @@ fn physical_node(e: &mut Exporter<'_>, node: &PhysicalNode) {
             function(e, "PhysicalFunction", f, "perform action");
         }
         for behavior in &node.behavior_components {
-            e.block(&format!("#Behavior part {}", text::declared(&behavior.id, &behavior.name)), |e| {
+            e.block(&format!("#Behavior part {}", e.declared(&behavior.id, &behavior.name)), |e| {
                 e.header("BehaviorComponent", &behavior.attributes, &[]);
                 component_ports(e, &behavior.ports);
                 for f in &behavior.functions {
@@ -385,7 +385,7 @@ fn physical_node(e: &mut Exporter<'_>, node: &PhysicalNode) {
             });
         }
         for hardware in &node.hardware_components {
-            e.block(&format!("#Hardware part {}", text::declared(&hardware.id, &hardware.name)), |e| {
+            e.block(&format!("#Hardware part {}", e.declared(&hardware.id, &hardware.name)), |e| {
                 if !hardware.hw_type.is_empty() {
                     e.line(&format!("attribute hw_type : String = {};", text::string(&hardware.hw_type)));
                 }
@@ -402,13 +402,13 @@ fn breakdown(e: &mut Exporter<'_>, epbs: &Epbs) {
         let e = &mut *e;
         e.header("Epbs", &epbs.attributes, &[]);
         for system in &epbs.systems {
-            e.block(&format!("part {}", text::declared(id_of(&system.attributes, &system.name), &system.name)), |e| {
+            e.block(&format!("part {}", e.declared(id_of(&system.attributes, &system.name), &system.name)), |e| {
                 e.header("EpbsSystem", &system.attributes, &[]);
                 for subsystem in &system.subsystems {
-                    e.block(&format!("part {}", text::declared(id_of(&subsystem.attributes, &subsystem.name), &subsystem.name)), |e| {
+                    e.block(&format!("part {}", e.declared(id_of(&subsystem.attributes, &subsystem.name), &subsystem.name)), |e| {
                         e.header("EpbsSubsystem", &subsystem.attributes, &[]);
                         for item in &subsystem.items {
-                            e.block(&format!("part {}", text::declared(id_of(&item.attributes, &item.name), &item.name)), |e| e.header("EpbsItem", &item.attributes, &[]));
+                            e.block(&format!("part {}", e.declared(id_of(&item.attributes, &item.name), &item.name)), |e| e.header("EpbsItem", &item.attributes, &[]));
                         }
                     });
                 }

@@ -47,6 +47,10 @@ through its typing (`: Types::ECU`), and redefines a default with
 |---|---|
 | `id:` | short name: `part <'LC-001'> ...`. Every written element has one; an element whose id is its name is written by its name alone. Ports too: `in port <'0ad613f5'> 'CP 3' : ...`, `in item <'...'> name` for a function port. |
 | name | declared name, as written, quoted when it is not an identifier: `'Radar Sensor'`. |
+| two elements of one name in a namespace | SysML v2 wants the owned members of a namespace to have distinct names. The first keeps its name; each next one with an id of its own is followed by it: `#Capability use case <'CAP-W'> 'Withdraw a link (CAP-W)'`. The import takes ` (<short name>)` off a name, so it comes back as written. Levels (packages), referred to by name, are never renamed. |
+| an exchange of the first syntax (`connection "LC-3" -> "LC-2"`) | its id is the name of its source end: it is written without it, `connection connect 'LC-3' to 'LC-2'`. |
+| a type of the model named like a scalar (`String`, `Real`, `Integer`, `Boolean`, `Natural`) | the library's is written qualified, `: ScalarValues::String`, so that no typing names the model's type by mistake. |
+| a control node (fork, join, decision, merge) | a succession names it by its name: SysML v2 tools resolve the end of a succession by name, not by short name. An ITERATE that branches is a `#Iterate decide`: a merge has one way out. |
 | `description:` | `doc /* ... */` of the element. |
 | other attributes | `attribute key : Type = value;` typed by the metamodel (quantities with their ISQ type and unit: `30 [ms]`, else `String`, `Integer`, `Real`, `Boolean`). List attributes are lists: `attribute phases : String [*] = ("takeoff", "cruise");`, never a joined string. |
 | references (`involves:`, `realizes:`, `allocated_functions:`...) | relationships (below), never text attributes. |

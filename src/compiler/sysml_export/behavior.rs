@@ -86,7 +86,7 @@ pub(super) fn write(e: &mut Exporter<'_>) {
 
 fn state_machine(e: &mut Exporter<'_>, machine: &StateMachine) {
     let id = if machine.id.is_empty() { machine.name.clone() } else { machine.id.clone() };
-    e.block(&format!("state {}{}", text::declared(&id, &machine.name), parallel(&machine.regions)), |e| {
+    e.block(&format!("state {}{}", e.declared(&id, &machine.name), parallel(&machine.regions)), |e| {
         e.header("StateMachine", &machine.attributes, &[]);
         let root = Root { name: text::name(&id), states: &machine.states, regions: &machine.regions };
         let level = Level { states: &machine.states, regions: &machine.regions, initial: &machine.initial_state };
@@ -164,7 +164,7 @@ fn written_here<'a>(transitions: &'a [Transition], states: &'a [State], regions:
 fn states(e: &mut Exporter<'_>, root: &Root<'_>, level: &Level<'_>, transitions: &[&Transition]) {
     let leaves = |region: &Region, transition: &Transition| path_to(&region.states, &[], &transition.from).is_some();
     for region in level.regions {
-        e.block(&format!("#Region state {}", text::declared(region_id(region), &region.name)), |e| {
+        e.block(&format!("#Region state {}", e.declared(region_id(region), &region.name)), |e| {
             e.header("Region", &region.attributes, &["initial"]);
             let inner = Level { states: &region.states, regions: &[], initial: &region.initial };
             let own = written_here(&region.transitions, &region.states, &[]);
@@ -188,7 +188,7 @@ fn states(e: &mut Exporter<'_>, root: &Root<'_>, level: &Level<'_>, transitions:
     }
     for state in list {
         let metadata = if state.kind == StateKind::Mode { "#Mode " } else { "" };
-        e.block(&format!("{metadata}state {}{}", text::declared(state_id(state), &state.name), parallel(&state.regions)), |e| {
+        e.block(&format!("{metadata}state {}{}", e.declared(state_id(state), &state.name), parallel(&state.regions)), |e| {
             e.header("State", &state.attributes, &[]);
             // The modes a configuration realizes are states named `Machine.State`:
             // text, as `during` and `context` are, where another element's `realizes` is a dependency.
@@ -273,10 +273,10 @@ fn occurrence(e: &mut Exporter<'_>, scenario: &Scenario) {
         events.entry(from.clone()).or_default().push(sent.clone());
         events.entry(to.clone()).or_default().push(received.clone());
         let mid = if message.id.is_empty() { format!("m{}", n + 1) } else { message.id.clone() };
-        let declared = text::declared(&mid, if message.label.is_empty() { &mid } else { &message.label });
+        let declared = e.declared(&mid, if message.label.is_empty() { &mid } else { &message.label });
         messages.push(format!("message {declared} from {from}.{sent} to {to}.{received};"));
     }
-    e.block(&format!("occurrence {}", text::declared(&id, &scenario.name)), |e| {
+    e.block(&format!("occurrence {}", e.declared(&id, &scenario.name)), |e| {
         e.header("Scenario", &scenario.attributes, &[]);
         let mut written: Vec<&String> = Vec::new();
         for p in &scenario.participants {

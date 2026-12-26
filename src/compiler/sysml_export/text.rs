@@ -52,6 +52,21 @@ pub fn declared(id: &str, display: &str) -> String {
     format!("{} {}", short(id), name(display))
 }
 
+/// `Withdraw a link (CAP-2)`: a name made distinct in its namespace by the
+/// element's id. [`undisambiguated`] reads it back.
+pub fn disambiguated(display: &str, id: &str) -> String {
+    format!("{display} ({id})")
+}
+
+/// The name an element was given, from the name a namespace holds it by:
+/// ` (<short name>)` at its end is taken off.
+pub fn undisambiguated<'a>(name: &'a str, short_name: Option<&str>) -> &'a str {
+    short_name
+        .and_then(|short| name.strip_suffix(&format!(" ({short})")))
+        .filter(|plain| !plain.is_empty())
+        .unwrap_or(name)
+}
+
 pub fn string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }

@@ -42,7 +42,7 @@ pub(super) fn write(e: &mut Exporter<'_>) {
 }
 
 fn declaration(e: &mut Exporter<'_>, metadata: &str, id: &str, name: &str, declared: &HashMap<String, AttributeValue>) {
-    e.block(&format!("#{metadata} part {}", text::declared(id, name)), |e| {
+    e.block(&format!("#{metadata} part {}", e.declared(id, name)), |e| {
         if let Some(description) = declared.get("description").and_then(|d| d.as_string()) {
             e.line(&text::doc(description));
         }

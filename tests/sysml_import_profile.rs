@@ -118,3 +118,15 @@ fn a_relation_reads_from_its_metadata_and_from_its_old_name() {
         assert_has(&source, "involves: [\"OA-P\"]");
     }
 }
+
+// A name the export made distinct by the id comes back as it was written.
+#[test]
+fn a_name_made_distinct_by_its_id_comes_back_as_written() {
+    let model = "system_analysis \"SA\" {\n  function \"Withdraw a link\" { id: \"SF-W\" }\n  capability \"Withdraw a link\" { id: \"CAP-W\" }\n}\n";
+    let result = Compiler::new(CompilerConfig::default()).compile_string(model).expect("compiles");
+    let text = sysmlv2_generator::generate_sysmlv2(&result.semantic_model, &result.ast);
+    assert!(text.contains("'Withdraw a link (CAP-W)'"), "{text}");
+    let source = imported(&text);
+    assert!(source.contains("capability \"Withdraw a link\""), "{source}");
+    assert!(!source.contains("(CAP-W)"), "{source}");
+}

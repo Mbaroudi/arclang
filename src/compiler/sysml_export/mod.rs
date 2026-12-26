@@ -31,6 +31,71 @@ pub const PROFILE: &[&str] = &[
     "Mode", "Class", "PhysicalPort", "ExchangeItem", "Path", "Fmea", "Interface", "Trace", "Association", "Iterate", "Invariant", "IoBinding", "Twin", "Rule", "Correspondence", "Stakeholder", "Region", "Beside", "Named", "Interaction", "Organization", "Document", "Risk", "Resource",
 ];
 
+/// The scalar types a data type, a class or an exchange item of the model is
+/// named like.
+fn shadowed_scalars(model: &Model) -> Vec<&'static str> {
+    let names: BTreeSet<&str> = model
+        .data_types
+        .iter()
+        .map(|t| t.name.as_str())
+        .chain(model.classes.iter().map(|c| c.name.as_str()))
+        .chain(model.exchange_items.iter().map(|i| i.name.as_str()))
+        .collect();
+    SCALARS.into_iter().filter(|scalar| names.contains(scalar)).collect()
+}
+
+/// A line with each typing or specialization by a shadowed scalar
+/// (`: String`, `:> String`) written by its qualified name.
+fn qualify_scalars(line: &str, shadowed: &[&str]) -> String {
+    let mut out = line.to_string();
+    if shadowed.is_empty() {
+        return out;
+    }
+    // A comment or a documentation says what it says.
+    let trimmed = line.trim_start();
+    if ["doc", "*", "/*", "//", "comment"].iter().any(|start| trimmed.starts_with(start)) {
+        return out;
+    }
+    for scalar in shadowed {
+        for mark in [": ", ":> "] {
+            let written = format!("{mark}{scalar}");
+            let qualified = format!("{mark}ScalarValues::{scalar}");
+            let mut at = 0;
+            while let Some(found) = out[at..].find(&written) {
+                let start = at + found;
+                let end = start + written.len();
+                // The whole name only: not `: StringBuffer` nor `: String_t`.
+                let whole = out[end..].chars().next().is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '\''));
+                // Not in a string: an odd number of quotes before it opens one.
+                let in_string = out[..start].matches('"').count() - out[..start].matches("\\\"").count();
+                if whole && in_string % 2 == 0 {
+                    out.replace_range(start..end, &qualified);
+                    at = start + qualified.len();
+                } else {
+                    at = end;
+                }
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod scalar_tests {
+    use super::qualify_scalars;
+
+    #[test]
+    fn a_shadowed_scalar_is_qualified_where_it_types_and_nowhere_else() {
+        let shadowed = ["String"];
+        assert_eq!(qualify_scalars("attribute def <'T'> String :> String {", &shadowed), "attribute def <'T'> String :> ScalarValues::String {");
+        assert_eq!(qualify_scalars("attribute name : String;", &shadowed), "attribute name : ScalarValues::String;");
+        assert_eq!(qualify_scalars("attribute s : StringBuffer;", &shadowed), "attribute s : StringBuffer;");
+        assert_eq!(qualify_scalars("attribute d : String = \"type: String\";", &shadowed), "attribute d : ScalarValues::String = \"type: String\";");
+        assert_eq!(qualify_scalars("doc /* a: String */", &shadowed), "doc /* a: String */");
+        assert_eq!(qualify_scalars("attribute name : String;", &[]), "attribute name : String;");
+    }
+}
+
 /// The SysML v2 text of a model.
 pub fn export(model: &Model) -> String {
     let mut exporter = Exporter::new(model);
@@ -71,14 +136,26 @@ pub(crate) struct Exporter<'m> {
     /// Where the profile ends in the text, and its depth: the definitions of
     /// the relation kinds are put there once the whole model is written.
     relations_at: Option<(usize, usize)>,
+    /// The names and short names declared in each namespace being written,
+    /// the innermost last: SysML v2 wants the owned members of a namespace
+    /// to have distinct names, where ArcLang tells elements apart by id.
+    names: std::cell::RefCell<Vec<std::collections::HashSet<String>>>,
+    /// The scalar types of the library (`String`, `Real`...) a type of the
+    /// model is named like: written `ScalarValues::String`, or they would
+    /// name the model's type.
+    shadowed: Vec<&'static str>,
 }
+
+/// The scalar types of `ScalarValues` the export writes by their name.
+const SCALARS: [&str; 5] = ["String", "Real", "Integer", "Boolean", "Natural"];
 
 impl<'m> Exporter<'m> {
     fn new(model: &'m Model) -> Self {
-        Exporter { model, metamodel: Metamodel::current(), out: String::new(), depth: 0, units: BTreeSet::new(), targets: HashMap::new(), package: String::new(), undeclared: Vec::new(), types: crate::compiler::types::effective_types(&model.types).unwrap_or_default(), variants: crate::compiler::variability::variations(model).iter().flat_map(|v| v.variants.iter().map(|(id, _)| text::name(id))).collect(), relation_kinds: BTreeSet::new(), relations_at: None }
+        Exporter { model, metamodel: Metamodel::current(), out: String::new(), depth: 0, units: BTreeSet::new(), targets: HashMap::new(), package: String::new(), undeclared: Vec::new(), types: crate::compiler::types::effective_types(&model.types).unwrap_or_default(), variants: crate::compiler::variability::variations(model).iter().flat_map(|v| v.variants.iter().map(|(id, _)| text::name(id))).collect(), relation_kinds: BTreeSet::new(), relations_at: None, names: std::cell::RefCell::new(vec![std::collections::HashSet::new()]), shadowed: shadowed_scalars(model) }
     }
 
     fn line(&mut self, text: &str) {
+        let text = qualify_scalars(text, &self.shadowed);
         // A block of nested attributes spans several lines: each is indented.
         for line in text.split('\n') {
             for _ in 0..self.depth {
@@ -95,7 +172,9 @@ impl<'m> Exporter<'m> {
         self.line(&format!("{head} {{"));
         let opened = self.out.len();
         self.depth += 1;
+        self.names.borrow_mut().push(std::collections::HashSet::new());
         body(self);
+        self.names.borrow_mut().pop();
         self.depth -= 1;
         if self.out.len() == opened {
             self.out.truncate(mark);
@@ -187,7 +266,7 @@ impl<'m> Exporter<'m> {
         let model_name = model_name.unwrap_or_else(|| if header.is_empty() { "Model".to_string() } else { header.clone() });
         self.register_all();
         self.line("// Generated by ArcLang: SysML v2 in the Arcadia profile (spec/SYSML_PROFILE.md)");
-        self.block(&format!("package {}", text::declared(&header, &model_name)), |e| {
+        self.block(&format!("package {}", self.declared(&header, &model_name)), |e| {
             for import in ["ScalarValues", "MeasurementReferences", "ISQ", "SI"] {
                 e.line(&format!("private import {import}::*;"));
             }
@@ -229,6 +308,28 @@ impl<'m> Exporter<'m> {
             }
             e.relations_at = Some((e.out.len(), e.depth));
         });
+    }
+
+    /// A short name and a name, as a declaration of the namespace being
+    /// written: `<'CAP-2'> 'Withdraw a link'`. A name another member of the
+    /// namespace already has is followed by the id, `'Withdraw a link
+    /// (CAP-2)'`, which the import takes off again; an element without an
+    /// id of its own keeps its name.
+    fn declared(&self, id: &str, display: &str) -> String {
+        self.declared_as(id, display).0
+    }
+
+    /// The declaration, as [`Exporter::declared`], and the name it gives.
+    fn declared_as(&self, id: &str, display: &str) -> (String, String) {
+        let mut stack = self.names.borrow_mut();
+        let used = stack.last_mut().expect("the root namespace is never left");
+        let has_id = !id.is_empty() && id != display;
+        let shown = if has_id && used.contains(display) { text::disambiguated(display, id) } else { display.to_string() };
+        if has_id {
+            used.insert(id.to_string());
+        }
+        used.insert(shown.clone());
+        (text::declared(id, &shown), shown)
     }
 
     /// The metadata a dependency of this kind carries: `#involves`.
