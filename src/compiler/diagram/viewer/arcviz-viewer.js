@@ -1246,17 +1246,19 @@
         };
         details.appendChild(el('h3', { text: displayName(entry, style.label) }));
         row(list, 'Kind', style.label);
+        row(list, 'Id', (entry.arc.properties || {}).id);
         row(list, 'From', nameOf(entry.arc.source_node));
         row(list, 'To', nameOf(entry.arc.target_node));
         row(list, 'Carries', entry.arc.exchange_item);
-        for (const [key, value] of Object.entries(entry.arc.properties || {})) row(list, key.replace(/_/g, ' '), value);
+        for (const [key, value] of Object.entries(entry.arc.properties || {})) if (key !== 'id') row(list, key.replace(/_/g, ' '), value);
       } else {
         const node = entry.node;
         details.appendChild(el('h3', { text: displayName(node, render.nodeStyle(node.arc.kind).label) }));
         row(list, 'Kind', render.nodeStyle(node.arc.kind).label);
+        row(list, 'Id', (node.arc.properties || {}).id);
         if (entry.parent) row(list, 'Inside', view.index.nodes.get(entry.parent).node.labels[0].text);
         row(list, 'Realizes', (node.arc.realizes || []).join(', '));
-        for (const [key, value] of Object.entries(node.arc.properties || {})) row(list, key.replace(/_/g, ' '), value);
+        for (const [key, value] of Object.entries(node.arc.properties || {})) if (key !== 'id') row(list, key.replace(/_/g, ' '), value);
         row(list, 'Ports', portLabels(node).join(', '));
       }
       if (isEdge) {

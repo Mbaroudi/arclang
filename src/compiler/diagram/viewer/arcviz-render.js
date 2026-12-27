@@ -254,6 +254,21 @@
     return `<g class="av-port" data-id="${esc(port.id)}"><title>${esc(tip)}</title>${body}</g>`;
   }
 
+  /**
+   * The id the model gives an element, when it is not its name: two
+   * elements of one name are told apart by it in the tooltip (#296).
+   */
+  function modelId(properties, name) {
+    const id = properties && properties.id;
+    return id && id !== name ? String(id) : '';
+  }
+
+  /** ` (LC-GAME)`, escaped, after the name in a tooltip; nothing without an id. */
+  function idTip(properties, name) {
+    const id = modelId(properties, name);
+    return id ? ` (${esc(id)})` : '';
+  }
+
   /** What each pseudo-state is called, for its tooltip and the legend. */
   const PSEUDO_LABEL = {
     choice: 'Choice', junction: 'Junction', fork: 'Fork', join: 'Join', shallow_history: 'History', deep_history: 'Deep history',
@@ -333,7 +348,7 @@
       out.push(`<g class="av-node" data-id="${esc(node.id)}" data-kind="${arc.kind}"><title>${esc(style.label)}${arc.kind === 'junction' ? ': ' + esc(name) : ''}</title><circle class="av-shape" cx="${num(x + r)}" cy="${num(y + r)}" r="${num(r)}" fill="${style.fill}" stroke="${style.stroke}"/></g>`);
       return;
     }
-    let body = `<title>${esc(style.label)}: ${esc(name)}${description ? ' — ' + esc(description) : ''}</title>`;
+    let body = `<title>${esc(style.label)}: ${esc(name)}${idTip(arc.properties, name)}${description ? ' — ' + esc(description) : ''}</title>`;
     // A folded container reads as a stack: a second sheet shows behind it.
     if (arc.folded) {
       body += `<rect x="${num(x + 4)}" y="${num(y + 4)}" width="${num(node.width)}" height="${num(node.height)}" rx="${style.round || 3}" fill="${style.fill}" stroke="${style.stroke}" stroke-width="1"/>`;
@@ -462,7 +477,7 @@
     const style = suspect ? { ...base, stroke, dash: SUSPECT.dash, text: stroke } : { ...base, stroke };
     const name = edge.labels && edge.labels[0] ? edge.labels[0].text : edge.id;
     const verdictTip = props.verdict ? ` — verdict: ${props.verdict}` : '';
-    const tip = `${style.label}: ${name}${arc.exchange_item ? ' — carries ' + arc.exchange_item : ''}${verdictTip}${suspect ? ' — ' + (props.suspect_reason || 'suspect') : ''}`;
+    const tip = `${style.label}: ${name}${modelId(props, name) ? ` (${modelId(props, name)})` : ''}${arc.exchange_item ? ' — carries ' + arc.exchange_item : ''}${verdictTip}${suspect ? ' — ' + (props.suspect_reason || 'suspect') : ''}`;
     let body = `<title>${esc(tip)}</title>`;
     for (const section of edge.sections || []) {
       const points = [section.startPoint, ...(section.bendPoints || []), section.endPoint].map(at);

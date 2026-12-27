@@ -339,7 +339,7 @@ pub(super) fn add_functional_exchanges<'a>(
             &target,
             &name,
             item.map(str::to_string),
-            BTreeMap::new(),
+            super::builder::with_model_id(BTreeMap::new(), &exchange.id, &name),
         );
     }
 }
