@@ -640,13 +640,13 @@ fn sysml_export_keeps_capability_nesting_and_relations() {
     for expected in [
         "#Capability use case <'CAP-2'> 'Emergency Brake';",
         // `specializes` is a reserved word: quoted.
-        "dependency 'specializes' from 'CAP-2' to 'CAP-1';",
-        "dependency includes from 'CAP-2' to 'CAP-3';",
-        "dependency extends from 'CAP-2' to 'CAP-1';",
+        "#'specializes' dependency from 'CAP-2' to 'CAP-1';",
+        "#includes dependency from 'CAP-2' to 'CAP-3';",
+        "#extends dependency from 'CAP-2' to 'CAP-1';",
         "#Capability use case <'CAP-4'> Detect;",
-        "dependency parent from 'CAP-4' to 'CAP-2';",
+        "#parent dependency from 'CAP-4' to 'CAP-2';",
         "#Capability use case <'CR-1'> 'Brake Logic';",
-        "dependency realizes from 'CR-1' to SA::'CAP-1';",
+        "#realizes dependency from 'CR-1' to SA::'CAP-1';",
     ] {
         assert!(
             sysml.contains(expected),
@@ -685,14 +685,14 @@ fn sysml_export_keeps_what_a_capability_involves() {
         arclang::compiler::sysmlv2_generator::generate_sysmlv2(&result.semantic_model, &result.ast);
 
     // What a capability involves is a relationship to each element, by id.
-    for expected in ["dependency involves from 'CAP-1' to 'SF-1';", "dependency involves from 'CAP-1' to 'ACT-1';"] {
+    for expected in ["#involves dependency from 'CAP-1' to 'SF-1';", "#involves dependency from 'CAP-1' to 'ACT-1';"] {
         assert!(sysml.contains(expected), "system capability: missing `{expected}` in\n{sysml}");
     }
     for expected in [
-        "dependency involves from 'OC-1' to 'OA-ACT-1';",
-        "dependency involves from 'OC-1' to 'OE-1';",
+        "#involves dependency from 'OC-1' to 'OA-ACT-1';",
+        "#involves dependency from 'OC-1' to 'OE-1';",
         // The activity the entity holds is reached through it.
-        "dependency involves from 'OC-1' to 'OE-1'::'OA-1';",
+        "#involves dependency from 'OC-1' to 'OE-1'::'OA-1';",
     ] {
         assert!(sysml.contains(expected), "operational capability: missing `{expected}` in\n{sysml}");
     }

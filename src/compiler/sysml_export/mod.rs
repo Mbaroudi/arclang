@@ -64,11 +64,18 @@ pub(crate) struct Exporter<'m> {
     /// Segments naming a variant: no feature chain goes through one, a
     /// variant is a choice of its variation, not a feature of it.
     variants: std::collections::HashSet<String>,
+    /// The kinds of the relations written as dependencies (`involves`,
+    /// `realizes`...): each is a metadata definition of the profile, so that
+    /// the dependencies of a package carry no name and never clash (#294).
+    relation_kinds: BTreeSet<String>,
+    /// Where the profile ends in the text, and its depth: the definitions of
+    /// the relation kinds are put there once the whole model is written.
+    relations_at: Option<(usize, usize)>,
 }
 
 impl<'m> Exporter<'m> {
     fn new(model: &'m Model) -> Self {
-        Exporter { model, metamodel: Metamodel::current(), out: String::new(), depth: 0, units: BTreeSet::new(), targets: HashMap::new(), package: String::new(), undeclared: Vec::new(), types: crate::compiler::types::effective_types(&model.types).unwrap_or_default(), variants: crate::compiler::variability::variations(model).iter().flat_map(|v| v.variants.iter().map(|(id, _)| text::name(id))).collect() }
+        Exporter { model, metamodel: Metamodel::current(), out: String::new(), depth: 0, units: BTreeSet::new(), targets: HashMap::new(), package: String::new(), undeclared: Vec::new(), types: crate::compiler::types::effective_types(&model.types).unwrap_or_default(), variants: crate::compiler::variability::variations(model).iter().flat_map(|v| v.variants.iter().map(|(id, _)| text::name(id))).collect(), relation_kinds: BTreeSet::new(), relations_at: None }
     }
 
     fn line(&mut self, text: &str) {
@@ -220,7 +227,14 @@ impl<'m> Exporter<'m> {
                 }
                 e.line(&format!("metadata def {name};"));
             }
+            e.relations_at = Some((e.out.len(), e.depth));
         });
+    }
+
+    /// The metadata a dependency of this kind carries: `#involves`.
+    fn relation_kind(&mut self, kind: &str) -> String {
+        self.relation_kinds.insert(kind.to_string());
+        format!("#{}", text::name(kind))
     }
 
     fn register_all(&mut self) {
@@ -249,7 +263,17 @@ impl<'m> Exporter<'m> {
         self.line("private import ArcLangUnits::*;");
     }
 
-    fn finish(self) -> String {
+    fn finish(mut self) -> String {
+        if let Some((at, depth)) = self.relations_at {
+            let indent = "    ".repeat(depth);
+            let definitions: String = self
+                .relation_kinds
+                .iter()
+                .filter(|kind| !PROFILE.contains(&kind.as_str()))
+                .map(|kind| format!("{indent}metadata def {};\n", text::name(kind)))
+                .collect();
+            self.out.insert_str(at, &definitions);
+        }
         self.out
     }
 }

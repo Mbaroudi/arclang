@@ -102,3 +102,19 @@ fn the_cybersecurity_analysis_comes_back_with_its_scales_assets_and_threats() {
     assert_has(&source, "applies_to: [\"AS-C2\"]");
     assert_has(&source, "involves: [\"SA-ACT-PILOT\", \"SA-ACT-GNSS\"]");
 }
+
+// Issue #294: a relation is `#involves dependency from a to b`; a file
+// exported before, with the kind as the dependency's name, still imports.
+#[test]
+fn a_relation_reads_from_its_metadata_and_from_its_old_name() {
+    let model = |relation: &str, extra: &str| format!(
+        "package M {{\n    library package ArcadiaProfile {{ metadata def OA; metadata def Capability; metadata def Actor; {extra} }}\n    private import ArcadiaProfile::*;\n    #OA package OA {{\n        #Actor part <'OA-P'> Player;\n        #Capability use case <'OC-1'> Play;\n        {relation}\n    }}\n}}\n"
+    );
+    for (relation, extra) in [
+        ("#involves dependency from 'OC-1' to 'OA-P';", "metadata def involves;"),
+        ("dependency involves from 'OC-1' to 'OA-P';", ""),
+    ] {
+        let source = imported(&model(relation, extra));
+        assert_has(&source, "involves: [\"OA-P\"]");
+    }
+}

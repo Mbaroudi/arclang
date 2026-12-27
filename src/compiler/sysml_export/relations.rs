@@ -19,21 +19,28 @@ pub(super) fn list(attributes: &HashMap<String, AttributeValue>, key: &str) -> V
     }
 }
 
-/// `dependency involves from 'CAP-1' to 'System Analysis'::'SF-1';`
+/// `#involves dependency from 'CAP-1' to 'System Analysis'::'SF-1';`: the
+/// kind is metadata, not a name, or two of a kind in a package would clash.
 pub(super) fn dependency(e: &mut Exporter<'_>, key: &str, from: &str, to: &str) {
     match (e.reference(from), e.reference(to)) {
-        (Some(source), Some(target)) => e.line(&format!("dependency {} from {source} to {target};", text::name(key))),
+        (Some(source), Some(target)) => {
+            let kind = e.relation_kind(key);
+            e.line(&format!("{kind} dependency from {source} to {target};"))
+        }
         _ => e.line(&format!("// {from} {key} {to}: an end is not exported")),
     }
 }
 
-/// `#Trace dependency realizes from A to B;`: a trace, told by its metadata
+/// `#Trace #realizes dependency from A to B;`: a trace, told by its metadata
 /// from the reference attribute of the same key. One that says something
-/// carries the metadata in its body, with what it says.
+/// carries the `Trace` metadata in its body, with what it says.
 fn trace_dependency(e: &mut Exporter<'_>, key: &str, from: &str, to: &str, said: &str) {
     let prefix = if said == ";" { "#Trace " } else { "" };
     match (e.reference(from), e.reference(to)) {
-        (Some(source), Some(target)) => e.line(&format!("{prefix}dependency {} from {source} to {target}{said}", text::name(key))),
+        (Some(source), Some(target)) => {
+            let kind = e.relation_kind(key);
+            e.line(&format!("{prefix}{kind} dependency from {source} to {target}{said}"))
+        }
         _ => e.line(&format!("// trace {from} {key} {to}: an end is not exported")),
     }
 }

@@ -51,6 +51,12 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
         metadata def Document;
         metadata def Risk;
         metadata def Resource;
+        metadata def allocated_component;
+        metadata def involves;
+        metadata def mission;
+        metadata def mitigated_by;
+        metadata def realizes;
+        metadata def 'via';
     }
     private import ArcadiaProfile::*;
     doc /* Detects an imminent collision, warns the driver and brakes autonomously */
@@ -162,10 +168,10 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
         #Capability use case <'OC-001'> 'Avoid Collisions' {
             doc /* Avoid collisions with obstacles and vulnerable road users */
         }
-        dependency involves from 'OC-001' to 'OA-ACT-001';
-        dependency involves from 'OC-001' to 'OA-ACT-002';
-        dependency involves from 'OC-001' to 'OA-ACT-003';
-        dependency involves from 'OC-001' to 'OE-Vehicle';
+        #involves dependency from 'OC-001' to 'OA-ACT-001';
+        #involves dependency from 'OC-001' to 'OA-ACT-002';
+        #involves dependency from 'OC-001' to 'OA-ACT-003';
+        #involves dependency from 'OC-001' to 'OE-Vehicle';
         #Interaction connection DriverCommands connect 'OA-ACT-001' to 'OE-Vehicle'.'OA-MonitorEnvironment';
         #Interaction connection EnvironmentData connect 'OA-ACT-003' to 'OE-Vehicle'.'OA-MonitorEnvironment';
         flow ThreatDetection from 'OE-Vehicle'.'OA-MonitorEnvironment' to 'OE-Vehicle'.'OA-DetectThreat';
@@ -253,12 +259,12 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
         #Capability use case <'CAP-001'> EmergencyBraking {
             doc /* Detect an imminent collision and brake autonomously */
         }
-        dependency involves from 'CAP-001' to 'SF-AcquireSensorData';
-        dependency involves from 'CAP-001' to 'SF-FuseData';
-        dependency involves from 'CAP-001' to 'SF-AssessThreat';
-        dependency involves from 'CAP-001' to 'SF-ComputeBrakingForce';
-        dependency realizes from 'CAP-001' to 'Emergency Braking - Operational View'::'OC-001';
-        dependency mission from 'CAP-001' to 'MIS-001';
+        #involves dependency from 'CAP-001' to 'SF-AcquireSensorData';
+        #involves dependency from 'CAP-001' to 'SF-FuseData';
+        #involves dependency from 'CAP-001' to 'SF-AssessThreat';
+        #involves dependency from 'CAP-001' to 'SF-ComputeBrakingForce';
+        #realizes dependency from 'CAP-001' to 'Emergency Braking - Operational View'::'OC-001';
+        #mission dependency from 'CAP-001' to 'MIS-001';
         #Chain action <'FC-001'> EmergencyBrakingChain {
             doc /* Sensor acquisition to braking command */
             attribute latency_budget : DurationValue = 100 [ms];
@@ -340,7 +346,7 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
             attribute type : String = "Sensor";
             out port RadarDataProvider : 'IRadarData port';
             perform action 'Acquire radar frames';
-            dependency realizes from 'LC-RadarSensor'::'Acquire radar frames' to 'AEB System - Functional View'::'SF-AcquireSensorData';
+            #realizes dependency from 'LC-RadarSensor'::'Acquire radar frames' to 'AEB System - Functional View'::'SF-AcquireSensorData';
         }
         part <'LC-CameraSensor'> CameraSensor {
             doc /* Front-facing camera */
@@ -348,7 +354,7 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
             attribute type : String = "Sensor";
             out port CameraDataProvider : 'ICameraData port';
             perform action 'Acquire camera frames';
-            dependency realizes from 'LC-CameraSensor'::'Acquire camera frames' to 'AEB System - Functional View'::'SF-AcquireSensorData';
+            #realizes dependency from 'LC-CameraSensor'::'Acquire camera frames' to 'AEB System - Functional View'::'SF-AcquireSensorData';
         }
         part <'LC-SensorFusion'> SensorFusion {
             doc /* Multi-sensor data fusion */
@@ -358,7 +364,7 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
             in port CameraDataConsumer : 'ICameraData port';
             out port FusedDataProvider : 'IFusedData port';
             perform action 'Fuse sensor data';
-            dependency realizes from 'LC-SensorFusion'::'Fuse sensor data' to 'AEB System - Functional View'::'SF-FuseData';
+            #realizes dependency from 'LC-SensorFusion'::'Fuse sensor data' to 'AEB System - Functional View'::'SF-FuseData';
         }
         part <'LC-ObjectTracker'> ObjectTracker {
             doc /* Object tracking and motion prediction */
@@ -367,7 +373,7 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
             in port FusedDataConsumer : 'IFusedData port';
             out port TrackedObjectsProvider : 'ITrackedObjects port';
             perform action 'Track objects';
-            dependency realizes from 'LC-ObjectTracker'::'Track objects' to 'AEB System - Functional View'::'SF-TrackObjects';
+            #realizes dependency from 'LC-ObjectTracker'::'Track objects' to 'AEB System - Functional View'::'SF-TrackObjects';
         }
         part <'LC-ThreatAssessment'> ThreatAssessment {
             doc /* Collision risk assessment */
@@ -378,9 +384,9 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
             out port ThreatLevelProvider : 'IThreatLevel port';
             out port WarningProvider : 'IWarning port';
             perform action 'Assess collision threat';
-            dependency realizes from 'LC-ThreatAssessment'::'Assess collision threat' to 'AEB System - Functional View'::'SF-AssessThreat';
+            #realizes dependency from 'LC-ThreatAssessment'::'Assess collision threat' to 'AEB System - Functional View'::'SF-AssessThreat';
             perform action 'Request the warning';
-            dependency realizes from 'LC-ThreatAssessment'::'Request the warning' to 'AEB System - Functional View'::'SF-GenerateWarning';
+            #realizes dependency from 'LC-ThreatAssessment'::'Request the warning' to 'AEB System - Functional View'::'SF-GenerateWarning';
         }
         part <'LC-BrakeController'> BrakeController {
             doc /* Emergency brake control */
@@ -390,7 +396,7 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
             in port VehicleSpeedConsumer : 'IVehicleSpeed port';
             out port BrakeCommandProvider : 'IBrakeCommand port';
             perform action 'Compute braking command';
-            dependency realizes from 'LC-BrakeController'::'Compute braking command' to 'AEB System - Functional View'::'SF-ComputeBrakingForce';
+            #realizes dependency from 'LC-BrakeController'::'Compute braking command' to 'AEB System - Functional View'::'SF-ComputeBrakingForce';
             perform action 'Release on driver override' {
                 doc /* Accelerator kick-down cancels the autonomous braking */
             }
@@ -401,7 +407,7 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
             attribute type : String = "Interface";
             in port WarningConsumer : 'IWarning port';
             perform action 'Warn driver';
-            dependency realizes from 'LC-DriverInterface'::'Warn driver' to 'AEB System - Functional View'::'SF-GenerateWarning';
+            #realizes dependency from 'LC-DriverInterface'::'Warn driver' to 'AEB System - Functional View'::'SF-GenerateWarning';
         }
         part <'LC-VehicleCANGateway'> VehicleCANGateway {
             doc /* Interface to the vehicle CAN bus: speed, pedals, steering */
@@ -410,7 +416,7 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
             out port VehicleStateProvider : 'IVehicleState port';
             out port VehicleSpeedProvider : 'IVehicleSpeed port';
             perform action 'Relay vehicle state';
-            dependency realizes from 'LC-VehicleCANGateway'::'Relay vehicle state' to 'AEB System - Functional View'::'SF-MonitorVehicleState';
+            #realizes dependency from 'LC-VehicleCANGateway'::'Relay vehicle state' to 'AEB System - Functional View'::'SF-MonitorVehicleState';
         }
         part <'LC-BrakeActuator'> BrakeActuator {
             doc /* Brake actuation on the hydraulic unit */
@@ -418,7 +424,7 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
             attribute type : String = "Actuator";
             in port BrakeCommandConsumer : 'IBrakeCommand port';
             perform action 'Apply braking force';
-            dependency realizes from 'LC-BrakeActuator'::'Apply braking force' to 'AEB System - Functional View'::'SF-ComputeBrakingForce';
+            #realizes dependency from 'LC-BrakeActuator'::'Apply braking force' to 'AEB System - Functional View'::'SF-ComputeBrakingForce';
         }
         part <'LC-SystemSupervisor'> SystemSupervisor {
             doc /* Health monitoring of the sensors and the controller */
@@ -426,7 +432,7 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
             attribute type : String = "Supervisor";
             in port FusedDataConsumer : 'IFusedData port';
             perform action 'Monitor system health';
-            dependency realizes from 'LC-SystemSupervisor'::'Monitor system health' to 'AEB System - Functional View'::'SF-MonitorSystemHealth';
+            #realizes dependency from 'LC-SystemSupervisor'::'Monitor system health' to 'AEB System - Functional View'::'SF-MonitorSystemHealth';
             perform action 'Handle faults' {
                 doc /* Switch the AEB off and request a takeover */
             }
@@ -539,25 +545,25 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
             }
         }
         allocate 'AEB System - Component Structure'::'LC-RadarSensor' to 'PN-FrontRadarECU';
-        dependency allocated_component from 'PN-FrontRadarECU'::'BC-RadarProcessing' to 'AEB System - Component Structure'::'LC-RadarSensor';
+        #allocated_component dependency from 'PN-FrontRadarECU'::'BC-RadarProcessing' to 'AEB System - Component Structure'::'LC-RadarSensor';
         allocate 'AEB System - Component Structure'::'LC-CameraSensor' to 'PN-FrontCameraECU';
-        dependency allocated_component from 'PN-FrontCameraECU'::'BC-CameraProcessing' to 'AEB System - Component Structure'::'LC-CameraSensor';
+        #allocated_component dependency from 'PN-FrontCameraECU'::'BC-CameraProcessing' to 'AEB System - Component Structure'::'LC-CameraSensor';
         allocate 'AEB System - Component Structure'::'LC-SensorFusion' to 'PN-CentralADASECU';
         allocate 'AEB System - Component Structure'::'LC-ObjectTracker' to 'PN-CentralADASECU';
         allocate 'AEB System - Component Structure'::'LC-ThreatAssessment' to 'PN-CentralADASECU';
         allocate 'AEB System - Component Structure'::'LC-BrakeController' to 'PN-CentralADASECU';
         allocate 'AEB System - Component Structure'::'LC-SystemSupervisor' to 'PN-CentralADASECU';
-        dependency allocated_component from 'PN-CentralADASECU'::'BC-FusionModule' to 'AEB System - Component Structure'::'LC-SensorFusion';
-        dependency allocated_component from 'PN-CentralADASECU'::'BC-TrackingModule' to 'AEB System - Component Structure'::'LC-ObjectTracker';
-        dependency allocated_component from 'PN-CentralADASECU'::'BC-ThreatModule' to 'AEB System - Component Structure'::'LC-ThreatAssessment';
-        dependency allocated_component from 'PN-CentralADASECU'::'BC-BrakingModule' to 'AEB System - Component Structure'::'LC-BrakeController';
-        dependency allocated_component from 'PN-CentralADASECU'::'BC-SupervisorModule' to 'AEB System - Component Structure'::'LC-SystemSupervisor';
+        #allocated_component dependency from 'PN-CentralADASECU'::'BC-FusionModule' to 'AEB System - Component Structure'::'LC-SensorFusion';
+        #allocated_component dependency from 'PN-CentralADASECU'::'BC-TrackingModule' to 'AEB System - Component Structure'::'LC-ObjectTracker';
+        #allocated_component dependency from 'PN-CentralADASECU'::'BC-ThreatModule' to 'AEB System - Component Structure'::'LC-ThreatAssessment';
+        #allocated_component dependency from 'PN-CentralADASECU'::'BC-BrakingModule' to 'AEB System - Component Structure'::'LC-BrakeController';
+        #allocated_component dependency from 'PN-CentralADASECU'::'BC-SupervisorModule' to 'AEB System - Component Structure'::'LC-SystemSupervisor';
         allocate 'AEB System - Component Structure'::'LC-BrakeActuator' to 'PN-BrakeECU';
-        dependency allocated_component from 'PN-BrakeECU'::'BC-BrakeActuation' to 'AEB System - Component Structure'::'LC-BrakeActuator';
+        #allocated_component dependency from 'PN-BrakeECU'::'BC-BrakeActuation' to 'AEB System - Component Structure'::'LC-BrakeActuator';
         allocate 'AEB System - Component Structure'::'LC-DriverInterface' to 'PN-InstrumentCluster';
-        dependency allocated_component from 'PN-InstrumentCluster'::'BC-HMI' to 'AEB System - Component Structure'::'LC-DriverInterface';
+        #allocated_component dependency from 'PN-InstrumentCluster'::'BC-HMI' to 'AEB System - Component Structure'::'LC-DriverInterface';
         allocate 'AEB System - Component Structure'::'LC-VehicleCANGateway' to 'PN-CANGatewayECU';
-        dependency allocated_component from 'PN-CANGatewayECU'::'BC-CANInterface' to 'AEB System - Component Structure'::'LC-VehicleCANGateway';
+        #allocated_component dependency from 'PN-CANGatewayECU'::'BC-CANInterface' to 'AEB System - Component Structure'::'LC-VehicleCANGateway';
         #Link connection CANBus connect 'PN-FrontRadarECU' to 'PN-CentralADASECU' {
             attribute bandwidth : BinaryDigitRateValue = 5 ['Mbit/s'];
             attribute protocol : String = "CAN FD";
@@ -582,22 +588,22 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
             attribute frequency : FrequencyValue = 50 [Hz];
             attribute message_type : String = "RadarTargets";
         }
-        dependency 'via' from RadarMessages to CANBus;
+        #'via' dependency from RadarMessages to CANBus;
         connection CameraMessages connect 'PN-FrontCameraECU' to 'PN-CentralADASECU' {
             attribute frequency : FrequencyValue = 30 [Hz];
             attribute message_type : String = "CameraFrame";
         }
-        dependency 'via' from CameraMessages to EthernetLink;
+        #'via' dependency from CameraMessages to EthernetLink;
         connection BrakeCommands connect 'PN-CentralADASECU' to 'PN-BrakeECU' {
             attribute frequency : FrequencyValue = 100 [Hz];
             attribute message_type : String = "BrakeRequest";
         }
-        dependency 'via' from BrakeCommands to BrakeCAN;
+        #'via' dependency from BrakeCommands to BrakeCAN;
         connection VehicleStatus connect 'PN-CANGatewayECU' to 'PN-CentralADASECU' {
             attribute frequency : FrequencyValue = 100 [Hz];
             attribute message_type : String = "VehicleSpeed";
         }
-        dependency 'via' from VehicleStatus to VehicleCAN;
+        #'via' dependency from VehicleStatus to VehicleCAN;
     }
     package Behaviors {
         state AEBOperatingModes {
@@ -670,25 +676,25 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
             attribute exposure : String = "E4";
             attribute severity : String = "S3";
         }
-        dependency mitigated_by from 'HAZ-001' to 'Safety Requirements'::'REQ-AEB-003';
-        dependency mitigated_by from 'HAZ-001' to 'Safety Requirements'::'REQ-AEB-004';
-        dependency mitigated_by from 'HAZ-001' to 'Safety Requirements'::'REQ-AEB-006';
+        #mitigated_by dependency from 'HAZ-001' to 'Safety Requirements'::'REQ-AEB-003';
+        #mitigated_by dependency from 'HAZ-001' to 'Safety Requirements'::'REQ-AEB-004';
+        #mitigated_by dependency from 'HAZ-001' to 'Safety Requirements'::'REQ-AEB-006';
         #Hazard requirement <'HAZ-002'> 'No braking on imminent collision' {
             attribute asil : String = "ASIL-C";
             attribute controllability : String = "C3";
             attribute exposure : String = "E3";
             attribute severity : String = "S3";
         }
-        dependency mitigated_by from 'HAZ-002' to 'Safety Requirements'::'REQ-AEB-001';
-        dependency mitigated_by from 'HAZ-002' to 'Safety Requirements'::'REQ-AEB-002';
-        dependency mitigated_by from 'HAZ-002' to 'Safety Requirements'::'REQ-AEB-007';
+        #mitigated_by dependency from 'HAZ-002' to 'Safety Requirements'::'REQ-AEB-001';
+        #mitigated_by dependency from 'HAZ-002' to 'Safety Requirements'::'REQ-AEB-002';
+        #mitigated_by dependency from 'HAZ-002' to 'Safety Requirements'::'REQ-AEB-007';
         #Hazard requirement <'HAZ-003'> 'Late driver warning' {
             attribute asil : String = "ASIL-B";
             attribute controllability : String = "C2";
             attribute exposure : String = "E4";
             attribute severity : String = "S2";
         }
-        dependency mitigated_by from 'HAZ-003' to 'Safety Requirements'::'REQ-AEB-005';
+        #mitigated_by dependency from 'HAZ-003' to 'Safety Requirements'::'REQ-AEB-005';
     }
     verification <'TC-001'> 'Radar range verification' {
         doc /* Verify 150 m obstacle detection on the proving ground */
@@ -760,10 +766,10 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
     satisfy 'Safety Requirements'::'REQ-AEB-006' by 'AEB System - Component Structure'::'LC-VehicleCANGateway' { @Trace { rationale = "Relays the accelerator pedal state to the brake controller"; } }
     satisfy 'Safety Requirements'::'REQ-AEB-006' by 'AEB System - Component Structure'::'LC-BrakeController' { @Trace { rationale = "Releases the braking on the kick-down"; } }
     satisfy 'Safety Requirements'::'REQ-AEB-007' by 'AEB System - Component Structure'::'LC-SystemSupervisor' { @Trace { rationale = "Monitors the sensors and the controller, requests the takeover"; } }
-    dependency realizes from 'AEB System - Functional View'::'SF-AcquireSensorData' to 'Emergency Braking - Operational View'::'OE-Vehicle'::'OA-MonitorEnvironment' { @Trace { rationale = "Sensor acquisition realizes environment monitoring"; } }
-    dependency realizes from 'AEB System - Functional View'::'SF-AssessThreat' to 'Emergency Braking - Operational View'::'OE-Vehicle'::'OA-DetectThreat' { @Trace { rationale = "Threat assessment realizes threat detection"; } }
-    dependency realizes from 'AEB System - Functional View'::'SF-GenerateWarning' to 'Emergency Braking - Operational View'::'OE-Vehicle'::'OA-AlertDriver' { @Trace { rationale = "The warning realizes the driver alert"; } }
-    dependency realizes from 'AEB System - Functional View'::'SF-ComputeBrakingForce' to 'Emergency Braking - Operational View'::'OE-Vehicle'::'OA-ApplyBrakes' { @Trace { rationale = "Braking computation realizes brake application"; } }
+    #realizes dependency from 'AEB System - Functional View'::'SF-AcquireSensorData' to 'Emergency Braking - Operational View'::'OE-Vehicle'::'OA-MonitorEnvironment' { @Trace { rationale = "Sensor acquisition realizes environment monitoring"; } }
+    #realizes dependency from 'AEB System - Functional View'::'SF-AssessThreat' to 'Emergency Braking - Operational View'::'OE-Vehicle'::'OA-DetectThreat' { @Trace { rationale = "Threat assessment realizes threat detection"; } }
+    #realizes dependency from 'AEB System - Functional View'::'SF-GenerateWarning' to 'Emergency Braking - Operational View'::'OE-Vehicle'::'OA-AlertDriver' { @Trace { rationale = "The warning realizes the driver alert"; } }
+    #realizes dependency from 'AEB System - Functional View'::'SF-ComputeBrakingForce' to 'Emergency Braking - Operational View'::'OE-Vehicle'::'OA-ApplyBrakes' { @Trace { rationale = "Braking computation realizes brake application"; } }
     view 'Braking chain' {
         attribute 'view' : String = "lab";
         expose 'AEB System - Component Structure'::'LC-SensorFusion';
