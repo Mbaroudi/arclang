@@ -442,7 +442,7 @@ impl<'a> Checker<'a> {
     }
 
     fn kind_of(&self, reference: &str) -> Option<&'a str> {
-        self.semantic.all_elements.get(reference).map(|e| e.element_type.as_str())
+        self.semantic.all_elements.get(reference).map(|e| metamodel_kind(&e.element_type))
     }
 
     fn check_attrs(&mut self, kind: &'static str, element: &str, attributes: &HashMap<String, AttributeValue>) {
@@ -713,6 +713,17 @@ fn collect_function_ports(function: &SystemFunction, out: &mut HashMap<String, V
     }
 }
 
+/// The metamodel's name for an element type of the semantic model. Logical
+/// and physical capability realizations are registered by level
+/// (`RealizationCapability`, `PhysicalRealizationCapability`), but the
+/// metamodel and the author know one kind, `CapabilityRealization` (#297).
+fn metamodel_kind(element_type: &str) -> &str {
+    match element_type {
+        "RealizationCapability" | "PhysicalRealizationCapability" => "CapabilityRealization",
+        other => other,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -721,6 +732,41 @@ mod tests {
     fn diagnostics(source: &str) -> Vec<Diagnostic> {
         let result = Compiler::new(CompilerConfig::default()).compile_string(source).expect("compiles");
         check_model(&result.ast, &result.semantic_model)
+    }
+
+    // Issue #297: a realization including another realization of the same
+    // level is well typed; the internal type name must not leak.
+    #[test]
+    fn realization_including_a_realization_is_well_typed() {
+        let out = diagnostics(
+            r#"
+model T {}
+system_analysis "SA" {
+    capability "Play" { id: "CAP-PLAY" }
+    capability "Turn" { id: "CAP-TURN" }
+}
+architecture logical {
+    component "LC" { id: "LC-1" }
+    capability_realization "Turn" { id: "CR-TURN" realizes: "CAP-TURN" involves: ["LC-1"] }
+    capability_realization "Play" { id: "CR-PLAY" realizes: "CAP-PLAY" includes: ["CR-TURN"] extends: ["CR-TURN"] involves: ["LC-1"] }
+}
+architecture physical {
+    component "PC" { id: "PC-1" }
+    capability_realization "Turn" { id: "PR-TURN" realizes: "CR-TURN" involves: ["PC-1"] }
+    capability_realization "Play" { id: "PR-PLAY" realizes: "CR-PLAY" includes: ["PR-TURN"] involves: ["PC-1"] }
+}
+"#,
+        );
+        let wrong: Vec<_> = out.iter().filter(|d| d.message.contains("expected a")).collect();
+        assert!(wrong.is_empty(), "{:#?}", wrong);
+    }
+
+    #[test]
+    fn realizations_of_every_level_are_one_metamodel_kind() {
+        assert_eq!(metamodel_kind("RealizationCapability"), "CapabilityRealization");
+        assert_eq!(metamodel_kind("PhysicalRealizationCapability"), "CapabilityRealization");
+        assert_eq!(metamodel_kind("SystemCapability"), "SystemCapability");
+        assert_eq!(metamodel_kind("LogicalComponent"), "LogicalComponent");
     }
 
     #[test]

@@ -85,7 +85,8 @@ pub(super) fn build(model: &Model) -> Option<(Diagram, Vec<String>)> {
             check_direction(&mut builder, &what, &source, PortDirection::In, "leaves through input port");
             check_direction(&mut builder, &what, &target, PortDirection::Out, "arrives on output port");
             let item = Some(exchange.exchange_item.clone()).filter(|i| !i.is_empty() && i != UNSPECIFIED_ITEM);
-            builder.add_edge(EdgeKind::ComponentExchange, &source, &target, &name, item, BTreeMap::new());
+            let properties = super::builder::with_model_id(BTreeMap::new(), &exchange.id, &name);
+            builder.add_edge(EdgeKind::ComponentExchange, &source, &target, &name, item, properties);
         }
     }
 

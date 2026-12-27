@@ -204,6 +204,7 @@ pub(super) fn build(model: &Model) -> Option<(Diagram, Vec<String>)> {
             if let Some(frequency) = &exchange.frequency {
                 exchange_properties.insert("frequency".to_string(), frequency.clone());
             }
+            let exchange_properties = super::builder::with_model_id(exchange_properties, &exchange.id, &name);
             let item = Some(exchange.message_type.clone()).filter(|m| !m.is_empty());
             builder.add_edge(
                 EdgeKind::PhysicalExchange,

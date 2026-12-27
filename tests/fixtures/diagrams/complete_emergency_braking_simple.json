@@ -13,6 +13,7 @@
           "kind": "operational_actor",
           "properties": {
             "description": "Drives the vehicle and keeps the authority over the braking",
+            "id": "OA-ACT-001",
             "type": "human"
           }
         },
@@ -23,6 +24,7 @@
           "kind": "operational_actor",
           "properties": {
             "description": "Vulnerable road user the vehicle must not hit",
+            "id": "OA-ACT-002",
             "type": "human"
           }
         },
@@ -33,6 +35,7 @@
           "kind": "operational_actor",
           "properties": {
             "description": "Road conditions, weather, other vehicles",
+            "id": "OA-ACT-003",
             "type": "environment"
           }
         },
@@ -48,7 +51,8 @@
               "name": "MonitorEnvironment",
               "kind": "operational_activity",
               "properties": {
-                "description": "Continuously observe the surroundings"
+                "description": "Continuously observe the surroundings",
+                "id": "OA-MonitorEnvironment"
               }
             },
             {
@@ -57,7 +61,8 @@
               "name": "DetectThreat",
               "kind": "operational_activity",
               "properties": {
-                "description": "Identify a potential collision"
+                "description": "Identify a potential collision",
+                "id": "OA-DetectThreat"
               }
             },
             {
@@ -66,7 +71,8 @@
               "name": "AlertDriver",
               "kind": "operational_activity",
               "properties": {
-                "description": "Warn the driver of the imminent danger"
+                "description": "Warn the driver of the imminent danger",
+                "id": "OA-AlertDriver"
               }
             },
             {
@@ -75,12 +81,14 @@
               "name": "ApplyBrakes",
               "kind": "operational_activity",
               "properties": {
-                "description": "Brake hard enough to avoid or mitigate the collision"
+                "description": "Brake hard enough to avoid or mitigate the collision",
+                "id": "OA-ApplyBrakes"
               }
             }
           ],
           "properties": {
-            "description": "The vehicle being controlled"
+            "description": "The vehicle being controlled",
+            "id": "OE-Vehicle"
           }
         }
       ],
@@ -190,7 +198,8 @@
                   "name": "Read radar",
                   "kind": "function",
                   "properties": {
-                    "description": "Range, azimuth and relative speed of the echoes"
+                    "description": "Range, azimuth and relative speed of the echoes",
+                    "id": "SF-Read_radar"
                   }
                 },
                 {
@@ -199,12 +208,14 @@
                   "name": "Read camera",
                   "kind": "function",
                   "properties": {
-                    "description": "Frames of the forward camera"
+                    "description": "Frames of the forward camera",
+                    "id": "SF-Read_camera"
                   }
                 }
               ],
               "properties": {
                 "description": "Collect the radar and camera data",
+                "id": "SF-AcquireSensorData",
                 "latency": "20 ms",
                 "safety_level": "ASIL-D"
               }
@@ -230,6 +241,7 @@
               ],
               "properties": {
                 "description": "Combine the radar and camera detections",
+                "id": "SF-FuseData",
                 "latency": "25 ms",
                 "safety_level": "ASIL-D"
               }
@@ -255,6 +267,7 @@
               ],
               "properties": {
                 "description": "Track the detected objects over time",
+                "id": "SF-TrackObjects",
                 "latency": "15 ms",
                 "safety_level": "ASIL-D"
               }
@@ -286,6 +299,7 @@
               ],
               "properties": {
                 "description": "Compute the time to collision and the threat level",
+                "id": "SF-AssessThreat",
                 "latency": "20 ms",
                 "safety_level": "ASIL-D"
               }
@@ -311,6 +325,7 @@
               ],
               "properties": {
                 "description": "Create the driver warning signals",
+                "id": "SF-GenerateWarning",
                 "safety_level": "ASIL-B"
               }
             },
@@ -341,6 +356,7 @@
               ],
               "properties": {
                 "description": "Calculate the braking force to apply",
+                "id": "SF-ComputeBrakingForce",
                 "latency": "10 ms",
                 "safety_level": "ASIL-D"
               }
@@ -366,6 +382,7 @@
               ],
               "properties": {
                 "description": "Track the vehicle speed, the pedals and the steering",
+                "id": "SF-MonitorVehicleState",
                 "safety_level": "ASIL-B"
               }
             },
@@ -376,10 +393,14 @@
               "kind": "function",
               "properties": {
                 "description": "Check the sensors and the controller, fall back to a safe state on a fault",
+                "id": "SF-MonitorSystemHealth",
                 "safety_level": "ASIL-D"
               }
             }
-          ]
+          ],
+          "properties": {
+            "id": "SA-System"
+          }
         },
         {
           "id": "SA-ACT-Driver",
@@ -387,7 +408,8 @@
           "name": "Driver",
           "kind": "system_actor",
           "properties": {
-            "description": "Vehicle operator"
+            "description": "Vehicle operator",
+            "id": "SA-ACT-Driver"
           }
         },
         {
@@ -396,7 +418,8 @@
           "name": "Vehicle",
           "kind": "system_actor",
           "properties": {
-            "description": "Vehicle platform: brakes, bus, cluster"
+            "description": "Vehicle platform: brakes, bus, cluster",
+            "id": "SA-ACT-Vehicle"
           }
         }
       ],
@@ -515,7 +538,10 @@
               "id": "RadarSensor.Acquire radar frames",
               "uuid": "0b3b0559-8cd4-5a8e-bf72-045aa06276a6",
               "name": "Acquire radar frames",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "RadarSensor.Acquire radar frames"
+              }
             }
           ],
           "properties": {
@@ -542,7 +568,10 @@
               "id": "CameraSensor.Acquire camera frames",
               "uuid": "5f0cfa23-b5e2-56d9-a32a-26dce26592e4",
               "name": "Acquire camera frames",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "CameraSensor.Acquire camera frames"
+              }
             }
           ],
           "properties": {
@@ -581,7 +610,10 @@
               "id": "SensorFusion.Fuse sensor data",
               "uuid": "326ed72c-e593-5106-98e6-fc1a4174786e",
               "name": "Fuse sensor data",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "SensorFusion.Fuse sensor data"
+              }
             }
           ],
           "properties": {
@@ -614,7 +646,10 @@
               "id": "ObjectTracker.Track objects",
               "uuid": "07d1e060-b205-5ffc-861c-304fd260e5bb",
               "name": "Track objects",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "ObjectTracker.Track objects"
+              }
             }
           ],
           "properties": {
@@ -659,13 +694,19 @@
               "id": "ThreatAssessment.Assess collision threat",
               "uuid": "869b4bf1-6ac8-56b7-82f2-fe110bb8a2db",
               "name": "Assess collision threat",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "ThreatAssessment.Assess collision threat"
+              }
             },
             {
               "id": "ThreatAssessment.Request the warning",
               "uuid": "b0a643be-d052-5d17-936a-a8e3cfa1008a",
               "name": "Request the warning",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "ThreatAssessment.Request the warning"
+              }
             }
           ],
           "properties": {
@@ -704,7 +745,10 @@
               "id": "BrakeController.Compute braking command",
               "uuid": "50406322-4eb4-5fa4-bc66-ad9f2a2654dd",
               "name": "Compute braking command",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "BrakeController.Compute braking command"
+              }
             },
             {
               "id": "BrakeController.Release on driver override",
@@ -712,7 +756,8 @@
               "name": "Release on driver override",
               "kind": "function",
               "properties": {
-                "description": "Accelerator kick-down cancels the autonomous braking"
+                "description": "Accelerator kick-down cancels the autonomous braking",
+                "id": "BrakeController.Release on driver override"
               }
             }
           ],
@@ -740,7 +785,10 @@
               "id": "DriverInterface.Warn driver",
               "uuid": "dcf27b93-b72d-5873-9fb0-7b459b06359a",
               "name": "Warn driver",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "DriverInterface.Warn driver"
+              }
             }
           ],
           "properties": {
@@ -773,7 +821,10 @@
               "id": "VehicleCANGateway.Relay vehicle state",
               "uuid": "bab81499-11b1-502c-8f4b-7ff95fba9811",
               "name": "Relay vehicle state",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "VehicleCANGateway.Relay vehicle state"
+              }
             }
           ],
           "properties": {
@@ -800,7 +851,10 @@
               "id": "BrakeActuator.Apply braking force",
               "uuid": "926b7b7a-1ee1-5b31-ad00-cc5212bee02b",
               "name": "Apply braking force",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "BrakeActuator.Apply braking force"
+              }
             }
           ],
           "properties": {
@@ -827,7 +881,10 @@
               "id": "SystemSupervisor.Monitor system health",
               "uuid": "b3a7923d-907f-56e4-989a-7a489e64afd7",
               "name": "Monitor system health",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "SystemSupervisor.Monitor system health"
+              }
             },
             {
               "id": "SystemSupervisor.Handle faults",
@@ -835,7 +892,8 @@
               "name": "Handle faults",
               "kind": "function",
               "properties": {
-                "description": "Switch the AEB off and request a takeover"
+                "description": "Switch the AEB off and request a takeover",
+                "id": "SystemSupervisor.Handle faults"
               }
             }
           ],
@@ -970,6 +1028,7 @@
               ],
               "properties": {
                 "description": "Radar data acquisition and preprocessing",
+                "id": "BC-RadarProcessing",
                 "safety_level": "ASIL-D"
               }
             },
@@ -980,7 +1039,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "RadarSensor"
-              ]
+              ],
+              "properties": {
+                "id": "FrontRadarECU/RadarSensor"
+              }
             }
           ],
           "properties": {
@@ -1007,6 +1069,7 @@
               ],
               "properties": {
                 "description": "Camera image processing and object detection",
+                "id": "BC-CameraProcessing",
                 "safety_level": "ASIL-D"
               }
             },
@@ -1017,7 +1080,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "CameraSensor"
-              ]
+              ],
+              "properties": {
+                "id": "FrontCameraECU/CameraSensor"
+              }
             }
           ],
           "properties": {
@@ -1042,6 +1108,7 @@
                 "SensorFusion"
               ],
               "properties": {
+                "id": "BC-FusionModule",
                 "safety_level": "ASIL-D"
               }
             },
@@ -1054,6 +1121,7 @@
                 "ObjectTracker"
               ],
               "properties": {
+                "id": "BC-TrackingModule",
                 "safety_level": "ASIL-D"
               }
             },
@@ -1066,6 +1134,7 @@
                 "ThreatAssessment"
               ],
               "properties": {
+                "id": "BC-ThreatModule",
                 "safety_level": "ASIL-D"
               }
             },
@@ -1078,6 +1147,7 @@
                 "BrakeController"
               ],
               "properties": {
+                "id": "BC-BrakingModule",
                 "safety_level": "ASIL-D"
               }
             },
@@ -1090,6 +1160,7 @@
                 "SystemSupervisor"
               ],
               "properties": {
+                "id": "BC-SupervisorModule",
                 "safety_level": "ASIL-D"
               }
             },
@@ -1100,7 +1171,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "SensorFusion"
-              ]
+              ],
+              "properties": {
+                "id": "CentralADASECU/SensorFusion"
+              }
             },
             {
               "id": "CentralADASECU/ObjectTracker",
@@ -1109,7 +1183,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "ObjectTracker"
-              ]
+              ],
+              "properties": {
+                "id": "CentralADASECU/ObjectTracker"
+              }
             },
             {
               "id": "CentralADASECU/ThreatAssessment",
@@ -1118,7 +1195,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "ThreatAssessment"
-              ]
+              ],
+              "properties": {
+                "id": "CentralADASECU/ThreatAssessment"
+              }
             },
             {
               "id": "CentralADASECU/BrakeController",
@@ -1127,7 +1207,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "BrakeController"
-              ]
+              ],
+              "properties": {
+                "id": "CentralADASECU/BrakeController"
+              }
             },
             {
               "id": "CentralADASECU/SystemSupervisor",
@@ -1136,7 +1219,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "SystemSupervisor"
-              ]
+              ],
+              "properties": {
+                "id": "CentralADASECU/SystemSupervisor"
+              }
             }
           ],
           "properties": {
@@ -1161,6 +1247,7 @@
                 "BrakeActuator"
               ],
               "properties": {
+                "id": "BC-BrakeActuation",
                 "safety_level": "ASIL-D"
               }
             },
@@ -1171,7 +1258,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "BrakeActuator"
-              ]
+              ],
+              "properties": {
+                "id": "BrakeECU/BrakeActuator"
+              }
             }
           ],
           "properties": {
@@ -1197,6 +1287,7 @@
                 "DriverInterface"
               ],
               "properties": {
+                "id": "BC-HMI",
                 "safety_level": "QM"
               }
             },
@@ -1207,7 +1298,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "DriverInterface"
-              ]
+              ],
+              "properties": {
+                "id": "InstrumentCluster/DriverInterface"
+              }
             }
           ],
           "properties": {
@@ -1232,6 +1326,7 @@
                 "VehicleCANGateway"
               ],
               "properties": {
+                "id": "BC-CANInterface",
                 "safety_level": "ASIL-B"
               }
             },
@@ -1242,7 +1337,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "VehicleCANGateway"
-              ]
+              ],
+              "properties": {
+                "id": "CANGatewayECU/VehicleCANGateway"
+              }
             }
           ],
           "properties": {
@@ -1370,7 +1468,8 @@
           "name": "Avoid Collisions",
           "kind": "operational_capability",
           "properties": {
-            "description": "Avoid collisions with obstacles and vulnerable road users"
+            "description": "Avoid collisions with obstacles and vulnerable road users",
+            "id": "OC-001"
           }
         },
         {
@@ -1379,7 +1478,8 @@
           "name": "SafeAutonomousBraking",
           "kind": "mission",
           "properties": {
-            "description": "Prevent collisions through autonomous emergency braking"
+            "description": "Prevent collisions through autonomous emergency braking",
+            "id": "MIS-001"
           }
         },
         {
@@ -1388,56 +1488,81 @@
           "name": "EmergencyBraking",
           "kind": "capability",
           "properties": {
-            "description": "Detect an imminent collision and brake autonomously"
+            "description": "Detect an imminent collision and brake autonomously",
+            "id": "CAP-001"
           }
         },
         {
           "id": "OA-ACT-001",
           "uuid": "56401223-dc3f-5045-a4b9-e4b6d8049a08",
           "name": "Driver",
-          "kind": "operational_actor"
+          "kind": "operational_actor",
+          "properties": {
+            "id": "OA-ACT-001"
+          }
         },
         {
           "id": "OA-ACT-002",
           "uuid": "4f66937e-9f35-59d0-9f6f-ef510bd3d239",
           "name": "Pedestrian",
-          "kind": "operational_actor"
+          "kind": "operational_actor",
+          "properties": {
+            "id": "OA-ACT-002"
+          }
         },
         {
           "id": "OA-ACT-003",
           "uuid": "ec0d9b30-5ece-5a1c-9db2-0f2a48e6c8eb",
           "name": "TrafficEnvironment",
-          "kind": "operational_actor"
+          "kind": "operational_actor",
+          "properties": {
+            "id": "OA-ACT-003"
+          }
         },
         {
           "id": "OE-Vehicle",
           "uuid": "1042eafc-1543-56b6-b42e-26f326912796",
           "name": "Vehicle",
-          "kind": "operational_entity"
+          "kind": "operational_entity",
+          "properties": {
+            "id": "OE-Vehicle"
+          }
         },
         {
           "id": "SF-AcquireSensorData",
           "uuid": "cdcfb5dc-b9f7-5212-a8a4-59264394653f",
           "name": "AcquireSensorData",
-          "kind": "function"
+          "kind": "function",
+          "properties": {
+            "id": "SF-AcquireSensorData"
+          }
         },
         {
           "id": "SF-FuseData",
           "uuid": "0355dac5-e82b-5dd6-9a41-fe8eda548e41",
           "name": "FuseData",
-          "kind": "function"
+          "kind": "function",
+          "properties": {
+            "id": "SF-FuseData"
+          }
         },
         {
           "id": "SF-AssessThreat",
           "uuid": "ea8b90da-f483-573e-b338-7a7810b9ef2a",
           "name": "AssessThreat",
-          "kind": "function"
+          "kind": "function",
+          "properties": {
+            "id": "SF-AssessThreat"
+          }
         },
         {
           "id": "SF-ComputeBrakingForce",
           "uuid": "a5c8a2aa-e7f2-5619-a960-9250694cc909",
           "name": "ComputeBrakingForce",
-          "kind": "function"
+          "kind": "function",
+          "properties": {
+            "id": "SF-ComputeBrakingForce"
+          }
         }
       ],
       "edges": [
@@ -1527,7 +1652,10 @@
             "range_m : float",
             "azimuth_deg : float",
             "velocity_mps : float"
-          ]
+          ],
+          "properties": {
+            "id": "CL-001"
+          }
         },
         {
           "id": "CL-002",
@@ -1538,7 +1666,10 @@
             "track_id : int",
             "time_to_collision_s : float",
             "threat : ThreatLevel"
-          ]
+          ],
+          "properties": {
+            "id": "CL-002"
+          }
         },
         {
           "id": "EN-001",
@@ -1549,7 +1680,10 @@
             "None",
             "Low",
             "Critical"
-          ]
+          ],
+          "properties": {
+            "id": "EN-001"
+          }
         },
         {
           "id": "DT-001",
@@ -1559,7 +1693,10 @@
           "compartment": [
             "base : float",
             "unit : N"
-          ]
+          ],
+          "properties": {
+            "id": "DT-001"
+          }
         },
         {
           "id": "EI-001",
@@ -1567,6 +1704,7 @@
           "name": "RadarTargets",
           "kind": "exchange_item",
           "properties": {
+            "id": "EI-001",
             "mechanism": "FLOW"
           }
         },
@@ -1576,6 +1714,7 @@
           "name": "ThreatAssessed",
           "kind": "exchange_item",
           "properties": {
+            "id": "EI-002",
             "mechanism": "EVENT"
           }
         },
@@ -1585,6 +1724,7 @@
           "name": "raw_sensor_data",
           "kind": "exchange_item",
           "properties": {
+            "id": "EI-003",
             "mechanism": "FLOW"
           }
         },
@@ -1594,6 +1734,7 @@
           "name": "fused_data",
           "kind": "exchange_item",
           "properties": {
+            "id": "EI-004",
             "mechanism": "FLOW"
           }
         },
@@ -1603,6 +1744,7 @@
           "name": "tracked_objects",
           "kind": "exchange_item",
           "properties": {
+            "id": "EI-005",
             "mechanism": "FLOW"
           }
         },
@@ -1612,6 +1754,7 @@
           "name": "threat_level",
           "kind": "exchange_item",
           "properties": {
+            "id": "EI-006",
             "mechanism": "EVENT"
           }
         },
@@ -1621,6 +1764,7 @@
           "name": "vehicle_speed",
           "kind": "exchange_item",
           "properties": {
+            "id": "EI-007",
             "mechanism": "FLOW"
           }
         },
@@ -1630,6 +1774,7 @@
           "name": "radar_data",
           "kind": "exchange_item",
           "properties": {
+            "id": "EI-008",
             "mechanism": "FLOW"
           }
         },
@@ -1639,6 +1784,7 @@
           "name": "camera_data",
           "kind": "exchange_item",
           "properties": {
+            "id": "EI-009",
             "mechanism": "FLOW"
           }
         },
@@ -1648,6 +1794,7 @@
           "name": "vehicle_state",
           "kind": "exchange_item",
           "properties": {
+            "id": "EI-010",
             "mechanism": "FLOW"
           }
         },
@@ -1657,6 +1804,7 @@
           "name": "warning_signal",
           "kind": "exchange_item",
           "properties": {
+            "id": "EI-011",
             "mechanism": "EVENT"
           }
         },
@@ -1666,6 +1814,7 @@
           "name": "brake_command",
           "kind": "exchange_item",
           "properties": {
+            "id": "EI-012",
             "mechanism": "FLOW"
           }
         }
@@ -4408,31 +4557,46 @@
           "id": "AEBOperatingModes.Standby",
           "uuid": "136e6b17-dbcb-5ca7-80a3-18cdc0034141",
           "name": "Standby",
-          "kind": "mode"
+          "kind": "mode",
+          "properties": {
+            "id": "AEBOperatingModes.Standby"
+          }
         },
         {
           "id": "AEBOperatingModes.Warning",
           "uuid": "aa12a8da-9181-53bb-a1c7-707998ffcded",
           "name": "Warning",
-          "kind": "mode"
+          "kind": "mode",
+          "properties": {
+            "id": "AEBOperatingModes.Warning"
+          }
         },
         {
           "id": "AEBOperatingModes.EmergencyBraking",
           "uuid": "03da8bc2-87d7-58c7-ab6b-b9880f0d7fec",
           "name": "EmergencyBraking",
-          "kind": "mode"
+          "kind": "mode",
+          "properties": {
+            "id": "AEBOperatingModes.EmergencyBraking"
+          }
         },
         {
           "id": "AEBOperatingModes.Failed",
           "uuid": "a7a19af9-2996-56af-9b95-e00828c0f314",
           "name": "Failed",
-          "kind": "state"
+          "kind": "state",
+          "properties": {
+            "id": "AEBOperatingModes.Failed"
+          }
         },
         {
           "id": "AEBOperatingModes.(initial)",
           "uuid": "ebcf1956-7236-5972-b9ca-753144c654d9",
           "name": "",
-          "kind": "initial_state"
+          "kind": "initial_state",
+          "properties": {
+            "id": "AEBOperatingModes.(initial)"
+          }
         }
       ],
       "edges": [
@@ -4509,6 +4673,7 @@
           "name": "RadarSensor",
           "kind": "lifeline",
           "properties": {
+            "id": "EmergencyStop.RadarSensor",
             "represents": "logical_component"
           }
         },
@@ -4518,6 +4683,7 @@
           "name": "SensorFusion",
           "kind": "lifeline",
           "properties": {
+            "id": "EmergencyStop.SensorFusion",
             "represents": "logical_component"
           }
         },
@@ -4527,6 +4693,7 @@
           "name": "ThreatAssessment",
           "kind": "lifeline",
           "properties": {
+            "id": "EmergencyStop.ThreatAssessment",
             "represents": "logical_component"
           }
         },
@@ -4536,6 +4703,7 @@
           "name": "DriverInterface",
           "kind": "lifeline",
           "properties": {
+            "id": "EmergencyStop.DriverInterface",
             "represents": "logical_component"
           }
         },
@@ -4545,6 +4713,7 @@
           "name": "BrakeController",
           "kind": "lifeline",
           "properties": {
+            "id": "EmergencyStop.BrakeController",
             "represents": "logical_component"
           }
         },
@@ -4554,6 +4723,7 @@
           "name": "BrakeActuator",
           "kind": "lifeline",
           "properties": {
+            "id": "EmergencyStop.BrakeActuator",
             "represents": "logical_component"
           }
         }
@@ -4646,7 +4816,10 @@
               "id": "SensorFusion.Fuse sensor data",
               "uuid": "326ed72c-e593-5106-98e6-fc1a4174786e",
               "name": "Fuse sensor data",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "SensorFusion.Fuse sensor data"
+              }
             }
           ],
           "properties": {
@@ -4691,13 +4864,19 @@
               "id": "ThreatAssessment.Assess collision threat",
               "uuid": "869b4bf1-6ac8-56b7-82f2-fe110bb8a2db",
               "name": "Assess collision threat",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "ThreatAssessment.Assess collision threat"
+              }
             },
             {
               "id": "ThreatAssessment.Request the warning",
               "uuid": "b0a643be-d052-5d17-936a-a8e3cfa1008a",
               "name": "Request the warning",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "ThreatAssessment.Request the warning"
+              }
             }
           ],
           "properties": {
@@ -4736,7 +4915,10 @@
               "id": "BrakeController.Compute braking command",
               "uuid": "50406322-4eb4-5fa4-bc66-ad9f2a2654dd",
               "name": "Compute braking command",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "BrakeController.Compute braking command"
+              }
             },
             {
               "id": "BrakeController.Release on driver override",
@@ -4744,7 +4926,8 @@
               "name": "Release on driver override",
               "kind": "function",
               "properties": {
-                "description": "Accelerator kick-down cancels the autonomous braking"
+                "description": "Accelerator kick-down cancels the autonomous braking",
+                "id": "BrakeController.Release on driver override"
               }
             }
           ],
@@ -4772,7 +4955,10 @@
               "id": "BrakeActuator.Apply braking force",
               "uuid": "926b7b7a-1ee1-5b31-ad00-cc5212bee02b",
               "name": "Apply braking force",
-              "kind": "function"
+              "kind": "function",
+              "properties": {
+                "id": "BrakeActuator.Apply braking force"
+              }
             }
           ],
           "properties": {
@@ -4825,6 +5011,7 @@
                 "SensorFusion"
               ],
               "properties": {
+                "id": "BC-FusionModule",
                 "safety_level": "ASIL-D"
               }
             },
@@ -4837,6 +5024,7 @@
                 "ObjectTracker"
               ],
               "properties": {
+                "id": "BC-TrackingModule",
                 "safety_level": "ASIL-D"
               }
             },
@@ -4849,6 +5037,7 @@
                 "ThreatAssessment"
               ],
               "properties": {
+                "id": "BC-ThreatModule",
                 "safety_level": "ASIL-D"
               }
             },
@@ -4861,6 +5050,7 @@
                 "BrakeController"
               ],
               "properties": {
+                "id": "BC-BrakingModule",
                 "safety_level": "ASIL-D"
               }
             },
@@ -4873,6 +5063,7 @@
                 "SystemSupervisor"
               ],
               "properties": {
+                "id": "BC-SupervisorModule",
                 "safety_level": "ASIL-D"
               }
             },
@@ -4883,7 +5074,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "SensorFusion"
-              ]
+              ],
+              "properties": {
+                "id": "CentralADASECU/SensorFusion"
+              }
             },
             {
               "id": "CentralADASECU/ObjectTracker",
@@ -4892,7 +5086,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "ObjectTracker"
-              ]
+              ],
+              "properties": {
+                "id": "CentralADASECU/ObjectTracker"
+              }
             },
             {
               "id": "CentralADASECU/ThreatAssessment",
@@ -4901,7 +5098,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "ThreatAssessment"
-              ]
+              ],
+              "properties": {
+                "id": "CentralADASECU/ThreatAssessment"
+              }
             },
             {
               "id": "CentralADASECU/BrakeController",
@@ -4910,7 +5110,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "BrakeController"
-              ]
+              ],
+              "properties": {
+                "id": "CentralADASECU/BrakeController"
+              }
             },
             {
               "id": "CentralADASECU/SystemSupervisor",
@@ -4919,7 +5122,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "SystemSupervisor"
-              ]
+              ],
+              "properties": {
+                "id": "CentralADASECU/SystemSupervisor"
+              }
             }
           ],
           "properties": {
@@ -4944,6 +5150,7 @@
                 "BrakeActuator"
               ],
               "properties": {
+                "id": "BC-BrakeActuation",
                 "safety_level": "ASIL-D"
               }
             },
@@ -4954,7 +5161,10 @@
               "kind": "deployed_component",
               "realizes": [
                 "BrakeActuator"
-              ]
+              ],
+              "properties": {
+                "id": "BrakeECU/BrakeActuator"
+              }
             }
           ],
           "properties": {
