@@ -80,6 +80,52 @@ fn qualify_scalars(line: &str, shadowed: &[&str]) -> String {
     out
 }
 
+/// `#ArcadiaProfile::LA` for each marker (`#LA`, `@Trace`) of `hidden` on a
+/// line, outside its strings and comments.
+fn qualify_markers(line: &str, hidden: &[String]) -> String {
+    let trimmed = line.trim_start();
+    if ["doc", "*", "/*", "//", "comment"].iter().any(|start| trimmed.starts_with(start)) {
+        return line.to_string();
+    }
+    let mut out = line.to_string();
+    for name in hidden {
+        for sigil in ['#', '@'] {
+            let written = format!("{sigil}{name}");
+            let qualified = format!("{sigil}ArcadiaProfile::{name}");
+            let mut at = 0;
+            while let Some(found) = out[at..].find(&written) {
+                let start = at + found;
+                let end = start + written.len();
+                let whole = out[end..].chars().next().is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '\'' || c == ':'));
+                let in_string = (out[..start].matches('"').count() - out[..start].matches("\\\"").count()) % 2 == 1;
+                if whole && !in_string {
+                    out.replace_range(start..end, &qualified);
+                    at = start + qualified.len();
+                } else {
+                    at = end;
+                }
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod marker_tests {
+    use super::qualify_markers;
+
+    #[test]
+    fn a_hidden_marker_is_qualified_and_nothing_else() {
+        let hidden = ["LA".to_string(), "Class".to_string()];
+        assert_eq!(qualify_markers("#LA package LA {", &hidden), "#ArcadiaProfile::LA package LA {");
+        assert_eq!(qualify_markers("#Class item def <'CL-POS'> Class;", &hidden), "#ArcadiaProfile::Class item def <'CL-POS'> Class;");
+        assert_eq!(qualify_markers("#LAB part x;", &hidden), "#LAB part x;");
+        assert_eq!(qualify_markers("#SA package SA {", &hidden), "#SA package SA {");
+        assert_eq!(qualify_markers("attribute d : String = \"#LA\";", &hidden), "attribute d : String = \"#LA\";");
+        assert_eq!(qualify_markers("doc /* see #LA */", &hidden), "doc /* see #LA */");
+    }
+}
+
 #[cfg(test)]
 mod scalar_tests {
     use super::qualify_scalars;
@@ -144,6 +190,8 @@ pub(crate) struct Exporter<'m> {
     /// model is named like: written `ScalarValues::String`, or they would
     /// name the model's type.
     shadowed: Vec<&'static str>,
+    /// Every name declared, to tell the markers a name of the model hides.
+    declared_names: std::cell::RefCell<std::collections::HashSet<String>>,
 }
 
 /// The scalar types of `ScalarValues` the export writes by their name.
@@ -151,7 +199,7 @@ const SCALARS: [&str; 5] = ["String", "Real", "Integer", "Boolean", "Natural"];
 
 impl<'m> Exporter<'m> {
     fn new(model: &'m Model) -> Self {
-        Exporter { model, metamodel: Metamodel::current(), out: String::new(), depth: 0, units: BTreeSet::new(), targets: HashMap::new(), package: String::new(), undeclared: Vec::new(), types: crate::compiler::types::effective_types(&model.types).unwrap_or_default(), variants: crate::compiler::variability::variations(model).iter().flat_map(|v| v.variants.iter().map(|(id, _)| text::name(id))).collect(), relation_kinds: BTreeSet::new(), relations_at: None, names: std::cell::RefCell::new(vec![std::collections::HashSet::new()]), shadowed: shadowed_scalars(model) }
+        Exporter { model, metamodel: Metamodel::current(), out: String::new(), depth: 0, units: BTreeSet::new(), targets: HashMap::new(), package: String::new(), undeclared: Vec::new(), types: crate::compiler::types::effective_types(&model.types).unwrap_or_default(), variants: crate::compiler::variability::variations(model).iter().flat_map(|v| v.variants.iter().map(|(id, _)| text::name(id))).collect(), relation_kinds: BTreeSet::new(), relations_at: None, names: std::cell::RefCell::new(vec![std::collections::HashSet::new()]), shadowed: shadowed_scalars(model), declared_names: Default::default() }
     }
 
     fn line(&mut self, text: &str) {
@@ -186,6 +234,7 @@ impl<'m> Exporter<'m> {
 
     /// A package of the model, its declarations resolved unqualified inside it.
     fn package(&mut self, head: &str, qualified: &str, body: impl FnOnce(&mut Self)) {
+        self.declared_names.borrow_mut().insert(qualified.trim_matches('\'').to_string());
         let outer = std::mem::replace(&mut self.package, qualified.to_string());
         self.block(head, body);
         self.package = outer;
@@ -329,6 +378,7 @@ impl<'m> Exporter<'m> {
             used.insert(id.to_string());
         }
         used.insert(shown.clone());
+        self.declared_names.borrow_mut().insert(shown.clone());
         (text::declared(id, &shown), shown)
     }
 
@@ -375,7 +425,18 @@ impl<'m> Exporter<'m> {
                 .collect();
             self.out.insert_str(at, &definitions);
         }
-        self.out
+        // A marker named like an element of the model would name that
+        // element (`#LA` in `package LA`): it is written qualified.
+        let declared = self.declared_names.into_inner();
+        let hidden: Vec<String> = PROFILE.iter().map(|n| n.to_string()).chain(self.relation_kinds.iter().map(|k| text::name(k))).filter(|n| declared.contains(n.trim_matches('\''))).collect();
+        if hidden.is_empty() {
+            return self.out;
+        }
+        let mut out: String = self.out.lines().map(|line| qualify_markers(line, &hidden) + "\n").collect();
+        if !self.out.ends_with('\n') {
+            out.pop();
+        }
+        out
     }
 }
 
