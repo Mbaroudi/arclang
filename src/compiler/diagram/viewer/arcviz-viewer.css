@@ -344,6 +344,125 @@
   text-transform: uppercase;
 }
 
+/* A kind, or a whole level, is shown, greyed out or hidden: three buttons. */
+.arcviz .arcviz-filter-row {
+  align-items: center;
+  display: flex;
+  font-size: 0.8125rem;
+  gap: var(--av-space-2);
+  justify-content: space-between;
+  min-height: 1.625rem;
+  white-space: nowrap;
+}
+
+.arcviz .arcviz-filter-row.is-level {
+  border-top: 1px solid var(--av-rule);
+  font-weight: 600;
+  margin-top: var(--av-space-1);
+  padding-top: var(--av-space-1);
+}
+
+.arcviz .arcviz-filter-row.is-kind .arcviz-filter-name {
+  padding-left: var(--av-space-2);
+}
+
+.arcviz .arcviz-filter-modes {
+  border: 1px solid var(--av-rule);
+  border-radius: 4px;
+  display: inline-flex;
+  overflow: hidden;
+}
+
+.arcviz .arcviz-filter-mode {
+  background: transparent;
+  border: 0;
+  color: var(--av-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  padding: 1px 7px;
+}
+
+.arcviz .arcviz-filter-mode + .arcviz-filter-mode {
+  border-left: 1px solid var(--av-rule);
+}
+
+.arcviz .arcviz-filter-mode:hover {
+  background: var(--av-tool-hover);
+  color: var(--av-ink);
+}
+
+.arcviz .arcviz-filter-mode:focus-visible {
+  outline: 2px solid var(--av-focus);
+  outline-offset: -2px;
+}
+
+.arcviz .arcviz-filter-mode[aria-checked="true"] {
+  background: var(--av-tool-pressed);
+  color: var(--av-tool-pressed-fg);
+  font-weight: 600;
+}
+
+.arcviz .arcviz-filter-mode.is-greyed[aria-checked="true"] {
+  background: var(--av-tool-active);
+  color: var(--av-ink);
+}
+
+/* Greyed out: drawn faded, in place, still selectable. */
+.arcviz .av-node.is-greyed,
+.arcviz .av-edge.is-greyed {
+  opacity: 0.22;
+  transition: opacity var(--av-duration, 150ms) ease-out;
+}
+
+.arcviz .av-node.is-greyed:hover,
+.arcviz .av-node.is-greyed.is-selected,
+.arcviz .av-edge.is-greyed.is-selected {
+  opacity: 0.6;
+}
+
+/* Beside a clicked element: grey out or hide its kind. */
+.arcviz .arcviz-kind-menu {
+  background: var(--av-sheet);
+  border: 1px solid var(--av-rule);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(24, 34, 45, 0.16);
+  display: flex;
+  flex-direction: column;
+  left: 0;
+  padding: 3px;
+  position: absolute;
+  top: 0;
+  z-index: 6;
+}
+
+.arcviz .arcviz-kind-menu-item {
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--av-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8125rem;
+  padding: 4px 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.arcviz .arcviz-kind-menu-item:hover,
+.arcviz .arcviz-kind-menu-item:focus-visible {
+  background: var(--av-tool-hover);
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arcviz .av-node.is-greyed,
+  .arcviz .av-edge.is-greyed {
+    transition: none;
+  }
+}
+
 .arcviz .arcviz-filter {
   align-items: center;
   cursor: pointer;

@@ -420,3 +420,65 @@ fn a_file_without_layers_groups_or_locks_writes_none_of_them() {
         assert!(!written.contains(key), "{key} in {written}");
     }
 }
+
+// #295: what a view greys out or hides is kept with it in the layout file.
+#[test]
+fn what_a_view_greys_out_or_hides_is_kept_and_what_it_does_not_draw_is_reported() {
+    let file = r#"{
+      "arclang_layout": "1",
+      "views": {
+        "lab": { "folded": [], "open": null, "filters": {
+          "greyed": ["LA/function"],
+          "hidden": ["PA/physical_node"],
+          "hidden_lines": ["component_exchange", "<script>"]
+        } }
+      },
+      "arrangements": []
+    }"#;
+    let parsed = LayoutFile::parse(file).unwrap();
+    // As the export and the editors build them: each box knows its level.
+    let result = Compiler::new(CompilerConfig::default()).compile_string(MODEL).expect("compiles");
+    let mut set = arclang::compiler::diagram::build_linked_diagrams(&result);
+    let warnings = set.apply_layout(parsed);
+
+    let layout = set.layout.as_ref().unwrap();
+    let filters = &layout.views["lab"].filters;
+    assert_eq!(filters.greyed, vec!["LA/function"]);
+    assert!(filters.hidden.is_empty());
+    assert!(filters.hidden_lines.is_empty(), "the view draws no exchange: {filters:?}");
+    for expected in [
+        "[lab] layout file: hidden 'PA/physical_node' is not a kind this view draws",
+        "[lab] layout file: hidden_lines 'component_exchange' is not a kind this view draws",
+        "[lab] layout file: hidden_lines '<script>' is not a kind this view draws",
+    ] {
+        assert!(warnings.iter().any(|w| w == expected), "missing `{expected}` in {warnings:?}");
+    }
+    // Written back as read, and not at all when a view filters nothing.
+    let json = layout.to_json();
+    assert!(json.contains("\"greyed\": [\n") || json.contains("\"greyed\":["), "{json}");
+    let plain = LayoutFile::parse(r#"{ "arclang_layout": "1", "views": { "lab": { "folded": ["LC-2"], "open": null } }, "arrangements": [] }"#).unwrap();
+    assert!(!plain.to_json().contains("filters"));
+}
+
+#[test]
+fn a_filter_list_out_of_bounds_is_refused() {
+    let many: Vec<String> = (0..600).map(|i| format!("\"k{i}\"")).collect();
+    let file = format!(r#"{{ "arclang_layout": "1", "views": {{ "lab": {{ "filters": {{ "hidden": [{}] }} }} }}, "arrangements": [] }}"#, many.join(","));
+    assert!(LayoutFile::parse(&file).unwrap_err().contains("filters"));
+    assert!(LayoutFile::parse(r#"{ "arclang_layout": "1", "views": { "lab": { "filters": { "shown": [] } } }, "arrangements": [] }"#).is_err(), "unknown field");
+}
+
+// Filters merge like the rest of the layout: each side's change is kept.
+#[test]
+fn filters_of_two_branches_are_merged() {
+    use arclang::compiler::semgit::merge::layout::merge_layout;
+    let file = |filters: &str| format!(r#"{{ "arclang_layout": "1", "views": {{ "lab": {{ "folded": [], "open": null, "filters": {{ {filters} }} }} }}, "arrangements": [] }}"#);
+    let base = file(r#""greyed": ["LA/function"]"#);
+    let ours = file(r#""greyed": ["LA/function"], "hidden": ["LA/logical_component"]"#);
+    let theirs = file(r#""hidden_lines": ["component_exchange"]"#);
+    let merged = merge_layout(&base, &ours, &theirs).unwrap();
+    let text: String = merged.text.split_whitespace().collect();
+    assert!(text.contains(r#""hidden":["LA/logical_component"]"#), "{text}");
+    assert!(text.contains(r#""hidden_lines":["component_exchange"]"#), "{text}");
+    assert!(!text.contains("\"greyed\""), "theirs showed the logical functions again: {text}");
+}

@@ -18,7 +18,12 @@
 //! }
 //! ```
 //!
-//! `views` says what each view shows when opened. `arrangements` holds the
+//! `views` says what each view shows when opened; its `filters`, when
+//! written, are the kinds of boxes and lines the view greys out (drawn faded,
+//! in place) or hides: `{ "greyed": ["OA/operational_actor"], "hidden":
+//! ["SA/function"], "greyed_lines": [], "hidden_lines": ["involvement"] }`.
+//! A kind of box is told apart by its level (`LA/function`), or is its kind
+//! alone when it has none (`requirement`). `arrangements` holds the
 //! manual placement, one per layout: moving a box in the whole view and in
 //! an opened container are two arrangements. Offsets are in sheet units,
 //! relative to where the automatic layout puts the box; `dw` and `dh`, when
@@ -128,6 +133,38 @@ pub struct ViewLayout {
     /// The container opened as a diagram of its own, if any.
     #[serde(default)]
     pub open: Option<String>,
+    /// The kinds of boxes and lines the view greys out or hides.
+    #[serde(default, skip_serializing_if = "ViewFilters::is_empty")]
+    pub filters: ViewFilters,
+}
+
+/// The kinds a view greys out (drawn faded, in place) or hides. A kind of
+/// box is told apart by its level, `LA/function`, or is its kind alone when
+/// it has none (`requirement`); a kind of line is its kind alone.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViewFilters {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub greyed: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub greyed_lines: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_lines: Vec<String>,
+}
+
+/// The most kinds one list of filters may name.
+pub const MAX_FILTERS: usize = 500;
+
+impl ViewFilters {
+    pub fn is_empty(&self) -> bool {
+        self.lists().iter().all(|(_, list)| list.is_empty())
+    }
+
+    fn lists(&self) -> [(&'static str, &Vec<String>); 4] {
+        [("greyed", &self.greyed), ("hidden", &self.hidden), ("greyed_lines", &self.greyed_lines), ("hidden_lines", &self.hidden_lines)]
+    }
 }
 
 /// Manual placement of one layout of a view.
@@ -236,6 +273,13 @@ impl LayoutFile {
         }
         if let Some((view, _)) = layout.views.iter().find(|(_, shown)| shown.folded.len() > MAX_ENTRIES) {
             return Err(format!("layout file: view '{view}' folds more than {MAX_ENTRIES} containers"));
+        }
+        if let Some((view, (name, _))) = layout
+            .views
+            .iter()
+            .find_map(|(view, shown)| shown.filters.lists().into_iter().find(|(_, list)| list.len() > MAX_FILTERS).map(|found| (view, found)))
+        {
+            return Err(format!("layout file: view '{view}' filters more than {MAX_FILTERS} kinds in {name}"));
         }
         layout.check_arrange_sections()?;
         for arrangement in &layout.arrangements {
@@ -351,6 +395,9 @@ impl LayoutFile {
         };
         for view in self.views.values_mut() {
             sorted(&mut view.folded);
+            for list in [&mut view.filters.greyed, &mut view.filters.hidden, &mut view.filters.greyed_lines, &mut view.filters.hidden_lines] {
+                sorted(list);
+            }
         }
         for arrangement in &mut self.arrangements {
             sorted(&mut arrangement.folded);
@@ -370,6 +417,9 @@ impl LayoutFile {
 
 /// What a view draws, as a layout can refer to it.
 struct Drawn<'a> {
+    /// The kinds of boxes, as a filter names them (`LA/function`), and of lines.
+    box_kinds: BTreeSet<String>,
+    line_kinds: BTreeSet<String>,
     nodes: BTreeSet<&'a str>,
     containers: BTreeSet<&'a str>,
     edges: BTreeSet<&'a str>,
@@ -378,7 +428,10 @@ struct Drawn<'a> {
 
 impl<'a> Drawn<'a> {
     fn of(nodes: &'a [Node], edges: &'a [super::Edge]) -> Self {
+        let kind = |value: serde_json::Value| value.as_str().unwrap_or_default().to_string();
         let mut drawn = Drawn {
+            box_kinds: BTreeSet::new(),
+            line_kinds: edges.iter().map(|edge| kind(serde_json::json!(edge.kind))).collect(),
             nodes: BTreeSet::new(),
             containers: BTreeSet::new(),
             edges: edges.iter().map(|edge| edge.id.as_str()).collect(),
@@ -387,6 +440,11 @@ impl<'a> Drawn<'a> {
         let mut stack: Vec<&Node> = nodes.iter().collect();
         while let Some(node) = stack.pop() {
             drawn.nodes.insert(&node.id);
+            let node_kind = kind(serde_json::json!(node.kind));
+            drawn.box_kinds.insert(match node.layer {
+                Some(layer) => format!("{layer}/{node_kind}"),
+                None => node_kind,
+            });
             drawn.ports.extend(node.ports.iter().map(|port| port.id.as_str()));
             if !node.children.is_empty() {
                 drawn.containers.insert(&node.id);
@@ -452,7 +510,8 @@ impl DiagramSet {
             let open = shown
                 .open
                 .and_then(|id| keep_containers(&view, "open", vec![id], &mut warnings).pop());
-            kept.views.insert(view, ViewLayout { folded, open });
+            let filters = keep_filters(&view, shown.filters, &drawn[view.as_str()], &mut warnings);
+            kept.views.insert(view, ViewLayout { folded, open, filters });
         }
         for arrangement in layout.arrangements {
             let view = arrangement.view;
@@ -572,6 +631,27 @@ impl DiagramSet {
 /// The groups that still frame what a view draws: members not drawn, groups
 /// of no drawn view, repeated ids and groups held in a circle are left out
 /// and said; a group left with no member goes.
+/// The filters of a view that name a kind it draws; the others are reported.
+fn keep_filters(view: &str, filters: ViewFilters, drawn: &Drawn<'_>, warnings: &mut Vec<String>) -> ViewFilters {
+    let mut keep = |name: &str, list: Vec<String>, kinds: &BTreeSet<String>| -> Vec<String> {
+        list.into_iter()
+            .filter(|key| {
+                let known = kinds.contains(key);
+                if !known {
+                    warnings.push(format!("[{view}] layout file: {name} '{key}' is not a kind this view draws"));
+                }
+                known
+            })
+            .collect()
+    };
+    ViewFilters {
+        greyed: keep("greyed", filters.greyed, &drawn.box_kinds),
+        hidden: keep("hidden", filters.hidden, &drawn.box_kinds),
+        greyed_lines: keep("greyed_lines", filters.greyed_lines, &drawn.line_kinds),
+        hidden_lines: keep("hidden_lines", filters.hidden_lines, &drawn.line_kinds),
+    }
+}
+
 fn keep_groups(groups: BTreeMap<String, Vec<Group>>, drawn: &BTreeMap<&str, Drawn<'_>>, warnings: &mut Vec<String>) -> BTreeMap<String, Vec<Group>> {
     let mut out = BTreeMap::new();
     for (view, list) in groups {
