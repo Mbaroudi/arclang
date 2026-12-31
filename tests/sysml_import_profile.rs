@@ -130,3 +130,22 @@ fn a_name_made_distinct_by_its_id_comes_back_as_written() {
     assert!(source.contains("capability \"Withdraw a link\""), "{source}");
     assert!(!source.contains("(CAP-W)"), "{source}");
 }
+
+// #305: a level or a class named like a marker of the profile (`LA`,
+// `Class`) hides it; the export writes that marker qualified and the import
+// reads it back as the same kind.
+#[test]
+fn a_marker_hidden_by_a_name_of_the_model_is_written_qualified_and_read_back() {
+    let model = "model \"Mini\" {}\nlogical_architecture \"LA\" {\n    component \"A\" { id: \"LC-A\" }\n}\nclass \"Class\" { id: \"CL-POS\" }\n";
+    let result = Compiler::new(CompilerConfig::default()).compile_string(model).expect("compiles");
+    let text = sysmlv2_generator::generate_sysmlv2(&result.semantic_model, &result.ast);
+    assert!(text.contains("#ArcadiaProfile::LA package LA {"), "{text}");
+    assert!(text.contains("#ArcadiaProfile::Class item def <'CL-POS'> Class"), "{text}");
+    // A marker no name hides keeps its short form.
+    assert!(!text.contains("ArcadiaProfile::SA") && !text.contains("ArcadiaProfile::Component"), "{text}");
+    let source = imported(&text);
+    // The level is read back as a logical architecture holding its component.
+    let level = source.find("logical_architecture ").expect(&source);
+    assert!(source[level..].contains("component \"A\""), "{source}");
+    assert!(source.contains("class \"Class\""), "{source}");
+}
