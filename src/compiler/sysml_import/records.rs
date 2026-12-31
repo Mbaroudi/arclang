@@ -252,11 +252,17 @@ pub fn load(records: &[Value]) -> Result<Graph, String> {
         }
         let Some(id) = text(record, "@id") else { continue };
         let owner = first_id(record, &["owner", "owningNamespace", "owningType"]);
+        let short_name = text(record, "declaredShortName").or_else(|| text(record, "shortName"));
+        // A name the export made distinct in its namespace by the id
+        // (`'Withdraw a link (CAP-2)'`) is the element's name without it.
+        let name = text(record, "declaredName")
+            .or_else(|| text(record, "name"))
+            .map(|name| crate::compiler::sysml_export::text::undisambiguated(&name, short_name.as_deref()).to_string());
         let mut element = Element {
             id: id.clone(),
             kind: kind.clone(),
-            name: text(record, "declaredName").or_else(|| text(record, "name")),
-            short_name: text(record, "declaredShortName").or_else(|| text(record, "shortName")),
+            name,
+            short_name,
             owner,
             direction: text(record, "direction").map(|d| d.to_ascii_lowercase()),
             conjugated: false,

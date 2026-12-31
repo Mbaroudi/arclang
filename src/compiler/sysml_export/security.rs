@@ -40,7 +40,7 @@ pub(super) fn write(e: &mut Exporter<'_>) {
     let model = e.model;
     if let Some(scales) = &model.security_scales {
         // No short name when none is written: it would hide the metadata.
-        let head = if scales.id.is_empty() { text::name("Security scales") } else { text::declared(&scales.id, "Security scales") };
+        let head = if scales.id.is_empty() { text::name("Security scales") } else { e.declared(&scales.id, "Security scales") };
         e.block(&format!("#SecurityScales package {head}"), |e| {
             // The scales are lists of literals; anything else is an attribute.
             let is_list = |k: &String| matches!(scales.attributes.get(k), Some(AttributeValue::List(_)));
@@ -64,7 +64,7 @@ pub(super) fn write(e: &mut Exporter<'_>) {
             e.header("SecurityAnalysis", &analysis.attributes, &[]);
             for asset in &analysis.assets {
                 let id = id_of(&asset.attributes, &asset.id).to_string();
-                e.block(&format!("#PrimaryAsset part {}", text::declared(&id, &asset.name)), |e| {
+                e.block(&format!("#PrimaryAsset part {}", e.declared(&id, &asset.name)), |e| {
                     kind(e, &asset.attributes, Some(asset.kind.as_str()));
                     e.header("PrimaryAsset", &asset.attributes, &["members", "kind"]);
                 });
@@ -74,7 +74,7 @@ pub(super) fn write(e: &mut Exporter<'_>) {
             }
             for threat in &analysis.threats {
                 let id = id_of(&threat.attributes, &threat.id).to_string();
-                e.block(&format!("#Threat part {}", text::declared(&id, &threat.name)), |e| {
+                e.block(&format!("#Threat part {}", e.declared(&id, &threat.name)), |e| {
                     kind(e, &threat.attributes, threat.kind.as_deref());
                     e.header("Threat", &threat.attributes, &["applies_to", "involves", "kind"]);
                 });

@@ -100,6 +100,7 @@ impl Level {
         text::name(&self.name)
     }
     pub fn head(&self) -> String {
+        // Not made distinct: a level is referred to by its name (`qualified`).
         format!("#{} package {}", self.metadata, text::declared(&self.id, &self.name))
     }
 }
@@ -328,7 +329,7 @@ pub(super) fn function<F: Function>(e: &mut Exporter<'_>, kind: &str, f: &F, key
 /// when it is not written inside it: a dependency each, after the action.
 fn function_in<F: Function>(e: &mut Exporter<'_>, kind: &str, f: &F, keyword: &str, is_nested: bool) {
     let typing = e.typing(f.attributes());
-    e.block(&format!("{keyword} {}{typing}", text::declared(f.written(), f.name())), |e| {
+    e.block(&format!("{keyword} {}{typing}", e.declared(f.written(), f.name())), |e| {
         e.header(kind, f.attributes(), &["inputs", "outputs"]);
         for port in f.ports() {
             let ty = data::type_reference(e, &port.data_type);
@@ -424,11 +425,16 @@ pub(super) fn port_defs(e: &mut Exporter<'_>, interfaces: impl IntoIterator<Item
     }
 }
 
-fn connector_head(id: &str, label: &str) -> String {
+fn connector_head(e: &Exporter<'_>, id: &str, label: &str, ends: [&str; 2]) -> String {
+    // An exchange of the first syntax (`connection "LC-3" -> "LC-2"`) takes
+    // the name of its source end as its id: that is the end's name, not one
+    // of its own, and a member of the same namespace already holds it.
+    let id = if ends.contains(&id) { "" } else { id };
+    let label = if ends.contains(&label) { "" } else { label };
     match (id.is_empty(), label.is_empty()) {
         (true, true) => String::new(),
-        (true, false) => format!("{} ", text::name(label)),
-        (false, _) => format!("{} ", text::declared(id, if label.is_empty() { id } else { label })),
+        (true, false) => format!("{} ", e.declared("", label)),
+        (false, _) => format!("{} ", e.declared(id, if label.is_empty() { id } else { label })),
     }
 }
 
@@ -445,7 +451,7 @@ fn flow_marked(e: &mut Exporter<'_>, metadata: &str, id: &str, label: &str, item
         e.line(&format!("// flow {} from {from} to {to}: an end is not exported", text::name(label)));
         return;
     };
-    let declared = connector_head(id, label);
+    let declared = connector_head(e, id, label, [from, to]);
     if !source.contains('.') || !target.contains('.') {
         e.line(&format!("{metadata}connection {declared}connect {source} to {target};"));
         if !item.is_empty() && !id.is_empty() {
@@ -475,7 +481,7 @@ pub(super) fn connection(e: &mut Exporter<'_>, metadata: &str, id: &str, label: 
         return;
     };
     let typing = e.typing(attributes);
-    let declared = format!("{}{typing}", connector_head(id, label).trim_end());
+    let declared = format!("{}{typing}", connector_head(e, id, label, [from, to]).trim_end());
     let declared = if declared.is_empty() { String::new() } else { format!("{} ", declared.trim_start()) };
     let head = format!("{metadata}connection {declared}connect {connected}");
     e.block(&head, |e| e.header(kind, attributes, &["from_port", "to_port", "exchange_item", "via", "ends"]));
@@ -486,7 +492,7 @@ pub(super) fn connection(e: &mut Exporter<'_>, metadata: &str, id: &str, label: 
 /// function (an exchange) is a dependency.
 pub(super) fn chain(e: &mut Exporter<'_>, kind: &str, chain: &FunctionalChain, functions: &[String]) {
     let mut others: Vec<String> = Vec::new();
-    e.block(&format!("#Chain action {}", text::declared(&chain.id, &chain.name)), |e| {
+    e.block(&format!("#Chain action {}", e.declared(&chain.id, &chain.name)), |e| {
         e.header(kind, &chain.attributes, &[]);
         // With sequence links, the order is theirs, not that of the steps.
         let mut first = true;
@@ -510,7 +516,7 @@ pub(super) fn chain(e: &mut Exporter<'_>, kind: &str, chain: &FunctionalChain, f
 
 /// The control nodes of a chain and its sequence links. An AND node is a
 /// `fork` when it branches, else a `join`; an OR node a `decide` or a
-/// `merge`; an ITERATE node a `#Iterate merge`. A link is a `succession`,
+/// `merge`; an ITERATE node a `#Iterate decide` when it branches, else a `#Iterate merge`. A link is a `succession`,
 /// its condition an attribute.
 fn chain_graph(e: &mut Exporter<'_>, chain: &FunctionalChain, functions: &[String]) {
     // An end names a control node by id, else a step, else a control node by name.
@@ -520,6 +526,9 @@ fn chain_graph(e: &mut Exporter<'_>, chain: &FunctionalChain, functions: &[Strin
         by_id.or_else(|| if is_step { None } else { chain.controls.iter().find(|c| c.name == reference) })
     };
     let outgoing = |control: &ControlNode| chain.sequences.iter().filter(|l| control_of(&l.from).is_some_and(|c| std::ptr::eq(c, control))).count();
+    // The name each control node is declared by: a succession names it so,
+    // as SysML tools resolve the end of a succession by name (not short name).
+    let mut declared_names: Vec<String> = Vec::with_capacity(chain.controls.len());
     for control in &chain.controls {
         let branches = outgoing(control) > 1;
         let keyword = match (control.kind, branches) {
@@ -527,9 +536,13 @@ fn chain_graph(e: &mut Exporter<'_>, chain: &FunctionalChain, functions: &[Strin
             (ControlKind::And, false) => "join",
             (ControlKind::Or, true) => "decide",
             (ControlKind::Or, false) => "merge",
-            (ControlKind::Iterate, _) => "#Iterate merge",
+            // A merge has one way out: the iteration that loops back and
+            // leaves is a decision (SysML: merge-outgoing-successions).
+            (ControlKind::Iterate, true) => "#Iterate decide",
+            (ControlKind::Iterate, false) => "#Iterate merge",
         };
-        let declared = text::declared(&control.id, &control.name);
+        let (declared, name) = e.declared_as(&control.id, &control.name);
+        declared_names.push(name);
         if control.attributes.keys().any(|k| k != "id") {
             e.block(&format!("{keyword} {declared}"), |e| e.header("ControlNode", &control.attributes, &[]));
         } else {
@@ -538,7 +551,9 @@ fn chain_graph(e: &mut Exporter<'_>, chain: &FunctionalChain, functions: &[Strin
     }
     let end = |e: &Exporter<'_>, reference: &str| -> Option<String> {
         if let Some(control) = control_of(reference) {
-            return Some(text::name(if control.id.is_empty() { &control.name } else { &control.id }));
+            let at = chain.controls.iter().position(|c| std::ptr::eq(c, control)).expect("a control of the chain");
+            let name = &declared_names[at];
+            return Some(text::name(if name.is_empty() { &control.id } else { name }));
         }
         match chain.involves.iter().position(|s| s == reference).filter(|_| functions.iter().any(|f| f == reference)) {
             Some(n) => Some(format!("step{}", n + 1)),
@@ -579,7 +594,7 @@ pub(super) fn function_keys<F: Function>(list: &[&F]) -> Vec<String> {
 /// Missions and capabilities as use cases with their kind; what a
 /// capability specializes, includes, extends or exploits, a dependency.
 pub(super) fn use_case(e: &mut Exporter<'_>, metadata: &str, kind: &str, id: &str, name: &str, attributes: &HashMap<String, AttributeValue>) {
-    e.block(&format!("{metadata} use case {}", text::declared(id, name)), |e| e.header(kind, attributes, &[]));
+    e.block(&format!("{metadata} use case {}", e.declared(id, name)), |e| e.header(kind, attributes, &[]));
     for key in ["specializes", "includes", "extends", "exploits"] {
         for target in super::relations::list(attributes, key) {
             super::relations::dependency(e, key, id, &target);
@@ -597,7 +612,7 @@ fn operational(e: &mut Exporter<'_>, oa: &OperationalAnalysis) {
         for entity in &oa.entities {
             let id = id_of(&entity.attributes, &entity.id).to_string();
             let typing = e.typing(&entity.attributes);
-            e.block(&format!("#Entity part {}{typing}", text::declared(&id, &entity.name)), |e| {
+            e.block(&format!("#Entity part {}{typing}", e.declared(&id, &entity.name)), |e| {
                 e.header("OperationalEntity", &entity.attributes, &[]);
                 for activity in entity.activities.iter().chain(oa.activities.iter().filter(|a| performer(oa, a).as_deref() == Some(id.as_str()))) {
                     function(e, "OperationalActivity", activity, "perform action");
@@ -607,7 +622,7 @@ fn operational(e: &mut Exporter<'_>, oa: &OperationalAnalysis) {
         for actor in &oa.actors {
             let id = id_of(&actor.attributes, &operational_actor_id(actor)).to_string();
             let typing = e.typing(&actor.attributes);
-            e.block(&format!("#Actor part {}{typing}", text::declared(&id, &actor.name)), |e| {
+            e.block(&format!("#Actor part {}{typing}", e.declared(&id, &actor.name)), |e| {
                 e.header("Actor", &actor.attributes, &[]);
                 for activity in oa.activities.iter().filter(|a| performer(oa, a).as_deref() == Some(id.as_str())) {
                     function(e, "OperationalActivity", activity, "perform action");
@@ -661,7 +676,7 @@ fn system(e: &mut Exporter<'_>, sa: &SystemAnalysis) {
             let id = id_of(&component.attributes, &component.name).to_string();
             let allocated = super::relations::list(&component.attributes, "allocated_functions");
             let typing = e.typing(&component.attributes);
-            e.block(&format!("part {}{typing}", text::declared(&id, &component.name)), |e| {
+            e.block(&format!("part {}{typing}", e.declared(&id, &component.name)), |e| {
                 e.header("SystemComponent", &component.attributes, &[]);
                 owned_ports(e, &component.ports, &component.attributes);
                 performs(e, &allocated);
@@ -671,7 +686,7 @@ fn system(e: &mut Exporter<'_>, sa: &SystemAnalysis) {
             let id = id_of(&actor.attributes, &actor.id).to_string();
             let allocated = super::relations::list(&actor.attributes, "allocated_functions");
             let typing = e.typing(&actor.attributes);
-            e.block(&format!("#Actor part {}{typing}", text::declared(&id, &actor.name)), |e| {
+            e.block(&format!("#Actor part {}{typing}", e.declared(&id, &actor.name)), |e| {
                 e.header("SystemActor", &actor.attributes, &[]);
                 owned_ports(e, &actor.ports, &actor.attributes);
                 performs(e, &allocated);

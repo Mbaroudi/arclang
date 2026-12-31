@@ -118,7 +118,7 @@ pub(super) fn requirement(e: &mut Exporter<'_>, requirement: &Requirement) {
     let title = attributes.get("title").and_then(|t| t.as_string());
     let display = if is_named { requirement.id.as_str() } else { title.unwrap_or(&id) };
     let prefix = if is_named { "#Named " } else { "" };
-    e.block(&format!("{prefix}requirement {}", text::declared(&id, display)), |e| {
+    e.block(&format!("{prefix}requirement {}", e.declared(&id, display)), |e| {
         e.header("Requirement", attributes, &["title", "frames", "subject", "require", "assume"]);
         if let Some(title) = title.filter(|_| is_named) {
             e.line(&format!("attribute title : String = {};", text::string(title)));
@@ -154,7 +154,7 @@ pub(super) fn requirement(e: &mut Exporter<'_>, requirement: &Requirement) {
 pub(super) fn stakeholder(e: &mut Exporter<'_>, stakeholder: &Stakeholder) {
     let id = id_of(&stakeholder.attributes, &stakeholder.id).to_string();
     let name = stakeholder.attributes.get("name").and_then(|t| t.as_string()).unwrap_or(&stakeholder.id).to_string();
-    e.block(&format!("#Stakeholder part def {}", text::declared(&id, &name)), |e| {
+    e.block(&format!("#Stakeholder part def {}", e.declared(&id, &name)), |e| {
         e.header("Stakeholder", &stakeholder.attributes, &[]);
     });
 }
@@ -163,7 +163,7 @@ pub(super) fn stakeholder(e: &mut Exporter<'_>, stakeholder: &Stakeholder) {
 pub(super) fn concern(e: &mut Exporter<'_>, concern: &Concern) {
     let id = id_of(&concern.attributes, &concern.id).to_string();
     let name = concern.attributes.get("name").and_then(|t| t.as_string()).unwrap_or(&concern.id).to_string();
-    e.block(&format!("concern {}", text::declared(&id, &name)), |e| {
+    e.block(&format!("concern {}", e.declared(&id, &name)), |e| {
         e.header("Concern", &concern.attributes, &["parent"]);
         if let Some(parent) = concern.attributes.get("parent").and_then(|p| p.as_string()) {
             dependency(e, "parent", &id, parent);
@@ -210,21 +210,21 @@ pub(super) fn write(e: &mut Exporter<'_>) {
             for analysis in &model.safety_analysis {
                 for hazard in &analysis.hazards {
                     let id = id_of(&hazard.attributes, &hazard.name).to_string();
-                    e.block(&format!("#Hazard requirement {}", text::declared(&id, &hazard.name)), |e| e.header("Hazard", &hazard.attributes, &[]));
+                    e.block(&format!("#Hazard requirement {}", e.declared(&id, &hazard.name)), |e| e.header("Hazard", &hazard.attributes, &[]));
                     for requirement in list(&hazard.attributes, "mitigated_by") {
                         dependency(e, "mitigated_by", &id, &requirement);
                     }
                 }
                 for entry in &analysis.fmea {
                     let id = id_of(&entry.attributes, &entry.name).to_string();
-                    e.block(&format!("#Fmea requirement {}", text::declared(&id, &entry.name)), |e| e.header("FmeaEntry", &entry.attributes, &[]));
+                    e.block(&format!("#Fmea requirement {}", e.declared(&id, &entry.name)), |e| e.header("FmeaEntry", &entry.attributes, &[]));
                 }
             }
         });
     }
     // A configuration of the product line: what it selects, by dependency.
     for config in &model.configurations {
-        e.block(&format!("#Configuration part {}", text::declared(&config.id, &config.name)), |e| e.header("Configuration", &config.attributes, &["selects"]));
+        e.block(&format!("#Configuration part {}", e.declared(&config.id, &config.name)), |e| e.header("Configuration", &config.attributes, &["selects"]));
         for selected in &config.selects {
             dependency(e, "selects", &config.id, selected);
         }
@@ -233,23 +233,23 @@ pub(super) fn write(e: &mut Exporter<'_>) {
     // told from components by their metadata. What names them
     // (`responsible`, `documented_by`) is an attribute of the element.
     for organization in &model.organizations {
-        e.block(&format!("#Organization part {}", text::declared(&organization.id, &organization.name)), |e| e.header("Organization", &organization.attributes, &["parent"]));
+        e.block(&format!("#Organization part {}", e.declared(&organization.id, &organization.name)), |e| e.header("Organization", &organization.attributes, &["parent"]));
         if let Some(parent) = organization.attributes.get("parent").and_then(|p| p.as_string()) {
             dependency(e, "parent", &organization.id, parent);
         }
     }
     for document in &model.documents {
-        e.block(&format!("#Document part {}", text::declared(&document.id, &document.name)), |e| e.header("Document", &document.attributes, &[]));
+        e.block(&format!("#Document part {}", e.declared(&document.id, &document.name)), |e| e.header("Document", &document.attributes, &[]));
     }
     // A risk of the project and what mitigates it; a resource functions consume and produce.
     for risk in &model.risks {
-        e.block(&format!("#Risk part {}", text::declared(&risk.id, &risk.name)), |e| e.header("Risk", &risk.attributes, &[]));
+        e.block(&format!("#Risk part {}", e.declared(&risk.id, &risk.name)), |e| e.header("Risk", &risk.attributes, &[]));
         for mitigation in crate::compiler::risks::names(&risk.attributes, "mitigated_by") {
             dependency(e, "mitigated_by", &risk.id, mitigation);
         }
     }
     for resource in &model.resources {
-        e.block(&format!("#Resource part {}", text::declared(&resource.id, &resource.name)), |e| e.header("Resource", &resource.attributes, &[]));
+        e.block(&format!("#Resource part {}", e.declared(&resource.id, &resource.name)), |e| e.header("Resource", &resource.attributes, &[]));
     }
     // A note: a comment about the elements it names (its id, when written, names it).
     for note in &model.notes {
@@ -263,7 +263,7 @@ pub(super) fn write(e: &mut Exporter<'_>) {
     for test in &model.test_cases {
         let id = if test.id.is_empty() { test.name.clone() } else { test.id.clone() };
         let verified: Vec<String> = test.verifies.iter().filter_map(|r| e.reference(r)).collect();
-        e.block(&format!("verification {}", text::declared(&id, &test.name)), |e| {
+        e.block(&format!("verification {}", e.declared(&id, &test.name)), |e| {
             e.header("TestCase", &test.attributes, &["method", "asserts"]);
             if !test.method.is_empty() {
                 e.line(&format!("attribute method : String = {};", text::string(&test.method)));

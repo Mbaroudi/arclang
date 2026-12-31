@@ -133,7 +133,7 @@ pub(super) fn write(e: &mut Exporter<'_>) {
         for data_type in &model.data_types {
             let id = id_of(&data_type.attributes, &data_type.id);
             match &data_type.enumeration_values {
-                Some(values) => e.block(&format!("enum def {}", text::declared(id, &data_type.name)), |e| {
+                Some(values) => e.block(&format!("enum def {}", e.declared(id, &data_type.name)), |e| {
                     e.header("Enumeration", &data_type.attributes, &[]);
                     for value in values {
                         match &value.value {
@@ -144,7 +144,7 @@ pub(super) fn write(e: &mut Exporter<'_>) {
                 }),
                 None => {
                     let base = data_type.base_type.as_deref().and_then(text::scalar_type).map(|b| format!(" :> {b}")).unwrap_or_default();
-                    e.block(&format!("attribute def {}{base}", text::declared(id, &data_type.name)), |e| {
+                    e.block(&format!("attribute def {}{base}", e.declared(id, &data_type.name)), |e| {
                         e.header("DataType", &data_type.attributes, &[]);
                         if let Some(base) = data_type.base_type.as_deref().filter(|b| text::scalar_type(b).is_none() && !data_type.attributes.contains_key("base")) {
                             e.line(&format!("attribute base_type : String = {};", text::string(base)));
@@ -158,7 +158,7 @@ pub(super) fn write(e: &mut Exporter<'_>) {
         }
         for item in &model.exchange_items {
             let id = if item.id.is_empty() { item.name.as_str() } else { item.id.as_str() };
-            e.block(&format!("#ExchangeItem item def {}", text::declared(id, &item.name)), |e| {
+            e.block(&format!("#ExchangeItem item def {}", e.declared(id, &item.name)), |e| {
                 e.header("ExchangeItem", &item.properties, &[]);
                 if !item.stereotype.is_empty() && !item.properties.contains_key("mechanism") && !item.properties.contains_key("stereotype") {
                     e.line(&format!("attribute stereotype : String = {};", text::string(&item.stereotype)));
@@ -177,7 +177,7 @@ pub(super) fn write(e: &mut Exporter<'_>) {
         for class in &model.classes {
             let id = id_of(&class.attributes, &class.id);
             let base = class.extends.as_deref().map(|b| format!(" :> {}", type_reference(e, b))).unwrap_or_default();
-            e.block(&format!("#Class item def {}{base}", text::declared(id, &class.name)), |e| {
+            e.block(&format!("#Class item def {}{base}", e.declared(id, &class.name)), |e| {
                 // The fields are the class's attributes: written once, typed.
                 let mut field_names: Vec<&str> = class.fields.iter().map(|f| f.name.as_str()).collect();
                 field_names.push("extends"); // the `:>` of the declaration
@@ -199,7 +199,7 @@ pub(super) fn write(e: &mut Exporter<'_>) {
 /// attributes.
 fn association_def(e: &mut Exporter<'_>, association: &Association) {
     let (source, target) = (type_reference(e, &association.from), type_reference(e, &association.to));
-    e.block(&format!("#Association connection def {}", text::declared(&association.id, &association.name)), |e| {
+    e.block(&format!("#Association connection def {}", e.declared(&association.id, &association.name)), |e| {
         e.header("Association", &association.attributes, &["role", "kind", "multiplicity"]);
         e.line(&format!("end source : {source};"));
         e.line(&format!("end target : {target};"));

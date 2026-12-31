@@ -25,7 +25,7 @@ fn value(value: &AttributeValue) -> Option<(&'static str, String)> {
 pub(super) fn write(e: &mut Exporter<'_>) {
     let model = e.model;
     for table in &model.tables {
-        e.block(&format!("view {}", text::declared(&table.id, &table.name)), |e| {
+        e.block(&format!("view {}", e.declared(&table.id, &table.name)), |e| {
             if let Some(description) = table.attributes.get("description").and_then(|v| v.as_string()) {
                 e.line(&text::doc(description));
             }

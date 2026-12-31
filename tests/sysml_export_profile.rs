@@ -65,7 +65,7 @@ fn a_class_association_is_a_connection_def_with_its_role() {
     let text = exported(&std::fs::read_to_string(path).unwrap());
     let at = text.find("#Association connection def <'0945715c-8c26-495b-ab84-8dd5f86ce7cb'> has {").expect("association exported");
     let block = &text[at..at + text[at..].find("\n    }").unwrap()];
-    for expected in ["end source : '8a3c3a57", "end target : '4bb53659", "attribute role : String = \"field_3\";", "attribute kind : String = \"composition\";", "attribute multiplicity : String = \"1..*\";"] {
+    for expected in ["end source : '8a3c3a57", "end target : '4bb53659", "attribute role : ScalarValues::String = \"field_3\";", "attribute kind : ScalarValues::String = \"composition\";", "attribute multiplicity : ScalarValues::String = \"1..*\";"] {
         assert!(block.contains(expected), "`{expected}` in {block}");
     }
 }
@@ -87,9 +87,11 @@ fn a_chain_with_sequence_links_has_its_control_nodes_and_successions() {
     for expected in [
         "fork <'f99cae18-4781-46b0-b6c1-307c24b0679e'> 'AND 1';",
         "join <'800e54fc-f4d1-438d-ac58-2321d92c7b17'> 'AND 2';",
-        "#Iterate merge <'3ed2161f-c41d-4298-8f35-3cf3391e4461'> 'ITERATE 1';",
-        "succession <'8784bebf-d0a9-4952-bc51-00085d10d15d'> first step2 then 'f99cae18-4781-46b0-b6c1-307c24b0679e';",
-        "succession <'e88f1849-7afe-41f1-b4aa-da09f06d8d2a'> first 'f99cae18-4781-46b0-b6c1-307c24b0679e' then step5 {\n                attribute condition : String = \"Condition A\";",
+        // An iteration that loops back and leaves branches: a decision.
+        "#Iterate decide <'3ed2161f-c41d-4298-8f35-3cf3391e4461'> 'ITERATE 1';",
+        // A succession names a control node by its name, which SysML tools resolve.
+        "succession <'8784bebf-d0a9-4952-bc51-00085d10d15d'> first step2 then 'AND 1';",
+        "succession <'e88f1849-7afe-41f1-b4aa-da09f06d8d2a'> first 'AND 1' then step5 {\n                attribute condition : ScalarValues::String = \"Condition A\";",
     ] {
         assert!(text.contains(expected), "`{expected}`");
     }
@@ -117,4 +119,30 @@ fn a_type_of_physical_ports_is_a_port_definition() {
     let text = exported("model T { name: \"t\" }\ntype \"Signal\" { physics: signal }\nphysical_architecture \"P\" {\n    node \"VCU\" {\n        id: \"PN-VCU\"\n        port in \"speed\" { is: \"Signal\" }\n        behavior_component \"Controller\" { id: \"BC-1\" port out \"cmd\" { is: \"Signal\" } }\n    }\n}\n");
     assert!(text.contains("abstract port def Signal"), "{text}");
     assert!(!text.contains("part def Signal"), "{text}");
+}
+
+// Strict SysML v2 (follow-up of #294): the owned members of a namespace have
+// distinct names, and scalar types are not taken for the model's own.
+#[test]
+fn a_name_taken_in_its_namespace_is_followed_by_the_id() {
+    let text = exported(
+        "system_analysis \"SA\" {\n  function \"Withdraw a link\" { id: \"SF-W\" }\n  capability \"Withdraw a link\" { id: \"CAP-W\" }\n}\n",
+    );
+    assert!(text.contains("<'SF-W'> 'Withdraw a link'"), "{text}");
+    assert!(text.contains("<'CAP-W'> 'Withdraw a link (CAP-W)'"), "{text}");
+}
+
+#[test]
+fn an_exchange_named_after_its_end_has_no_name_of_its_own() {
+    let text = exported(
+        "logical_architecture \"LA\" {\n  component \"A\" { id: \"LC-A\" }\n  component \"B\" { id: \"LC-B\" }\n  connection \"LC-A\" -> \"LC-B\" { }\n}\n",
+    );
+    assert!(text.lines().any(|l| l.trim_start().starts_with("connection connect 'LC-A' to 'LC-B'")), "{text}");
+}
+
+#[test]
+fn a_scalar_named_like_a_type_of_the_model_is_qualified() {
+    let text = exported("data_type \"String\" { base: \"String\" }\nsystem_analysis \"SA\" {\n  function \"F\" { id: \"SF-1\" note: \"x\" }\n}\n");
+    assert!(!text.lines().any(|l| l.contains(": String") && !l.trim_start().starts_with("doc")), "{text}");
+    assert!(text.contains("ScalarValues::String"), "{text}");
 }
