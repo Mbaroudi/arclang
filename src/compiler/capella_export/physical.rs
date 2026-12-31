@@ -267,6 +267,11 @@ pub(super) fn write(context: &mut Context, pa: &PhysicalArchitecture, above_root
         let mut system = node(context, first, &placed, &link_ports);
         // The root holds nodes and behaviors: it is of no nature.
         system.remove("nature");
+        // What is the first node's own (its ports, its functions), before what it holds.
+        let own = system.children().len();
+        // A root has no physical port (Capella's DWF_DC_26): a first node with
+        // one is a node of a "Physical System" added around everything.
+        let wrapped = system.children().iter().any(|c| c.kind().ends_with(":PhysicalPort"));
         // Every other component is a part of the root, deployed where it is written.
         let mut parts: Vec<El> = Vec::new();
         let deploy = |part: &mut El, node: &PhysicalNode| {
@@ -295,8 +300,16 @@ pub(super) fn write(context: &mut Context, pa: &PhysicalArchitecture, above_root
         // between two components gives each end a component port.
         let mut exchanges = Vec::new();
         let mut exchange_ports: Vec<(String, El)> = Vec::new();
+        // Capella exchanges data between behavior components: an exchange
+        // ending on a node is carried by the node's links (DWF_DC_31, DWF_DC_32).
+        let node_ids: std::collections::HashSet<&str> = pa.nodes.iter().filter(|n| !is_actor(n)).map(|n| n.id.as_str()).collect();
+        let on_node = |end: &str| node_ids.contains(end) || end.split_once('.').is_some_and(|(owner, _)| node_ids.contains(owner));
         for exchange in &pa.physical_exchanges {
             let label = exchange.label.clone().unwrap_or_default();
+            if on_node(&exchange.from) || on_node(&exchange.to) {
+                context.note(format!("physical exchange '{label}' left out: it ends on a node, and Capella exchanges data between behavior components (the node's physical links are exported)"));
+                continue;
+            }
             let (source, new_source) = exchange_end(context, &exchange.id, &exchange.from, "source");
             let (target, new_target) = exchange_end(context, &exchange.id, &exchange.to, "target");
             let (Some(source), Some(target)) = (source, target) else {
@@ -369,11 +382,39 @@ pub(super) fn write(context: &mut Context, pa: &PhysicalArchitecture, above_root
             }
             system.push(el);
         }
-        pkg.push(system);
+        let (root_id, root_name) = if wrapped {
+            let held = system.take_children(|_| true);
+            let mut held = held.into_iter();
+            let mut first_node = with_ports(node(context, first, &placed, &link_ports), &first.id);
+            // `node` wrote its own children again: keep them, drop the copies.
+            for _ in 0..own {
+                held.next();
+            }
+            let root_id = super::added_root_physical(&id);
+            let mut root = El::new("ownedPhysicalComponents", "pa:PhysicalComponent", &root_id).attr("name", "Physical System");
+            let mut first_part = El::new("ownedFeatures", "cs:Part", &part_id(&first.id)).attr("name", &first.name).attr("abstractType", &format!("#{}", first.id));
+            deploy(&mut first_part, first);
+            root.push(first_part);
+            let rest: Vec<El> = held.collect();
+            let (parts, rest): (Vec<El>, Vec<El>) = rest.into_iter().partition(|c| c.tag() == "ownedFeatures" && c.kind().ends_with(":Part"));
+            for part in parts {
+                root.push(part);
+            }
+            first_node.rename("ownedPhysicalComponents");
+            root.push(first_node);
+            for el in rest {
+                root.push(el);
+            }
+            pkg.push(root);
+            (root_id, "Physical System".to_string())
+        } else {
+            pkg.push(system);
+            (first.id.clone(), first.name.clone())
+        };
         for actor in &actors {
             pkg.push(node(context, actor, &placed, &link_ports));
         }
-        pkg.push(El::new("ownedParts", "cs:Part", &part_id(&first.id)).attr("name", &first.name).attr("abstractType", &format!("#{}", first.id)));
+        pkg.push(El::new("ownedParts", "cs:Part", &part_id(&root_id)).attr("name", &root_name).attr("abstractType", &format!("#{root_id}")));
         for actor in &actors {
             // An actor's part holds the deployments of the behaviors written in it.
             let mut part = El::new("ownedParts", "cs:Part", &part_id(&actor.id)).attr("name", &actor.name).attr("abstractType", &format!("#{}", actor.id));

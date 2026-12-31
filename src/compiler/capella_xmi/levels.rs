@@ -407,7 +407,8 @@ pub(super) fn operational(writer: &mut Writer, oa: &Node) {
         writer.line(1, &format!("communication_means {} {{ id: {} from: {} to: {}{extra} }}", string_literal(&name), string_literal(mean.id()), string_literal(&from), string_literal(&to)));
     }
     chains(writer, 1, oa, "oa:OperationalProcess", "operational_process", "operational processes", "OperationalProcess", &["OperationalActivity", "OperationalExchange"], &mut taken);
-    for capability in oa.find_all("oa:OperationalCapability") {
+    // The capability the export adds to hold scenarios is nothing of the model.
+    for capability in oa.find_all("oa:OperationalCapability").into_iter().filter(|c| c.id() != crate::compiler::capella_export::added_scenario_holder(oa.id())) {
         writer.count("operational capabilities");
         writer.remember(capability, "OperationalCapability");
         let name = data::unique_name(&mut taken, &display_name(capability));
@@ -490,7 +491,8 @@ pub(super) fn system(writer: &mut Writer, sa: &Node) {
             }
         }
     }
-    for capability in sa.find_all("ctx:Capability") {
+    // The capability the export adds to hold scenarios is nothing of the model.
+    for capability in sa.find_all("ctx:Capability").into_iter().filter(|c| c.id() != crate::compiler::capella_export::added_scenario_holder(sa.id())) {
         writer.count("capabilities");
         writer.remember(capability, "Capability");
         let name = data::unique_name(&mut taken, &display_name(capability));
@@ -739,7 +741,8 @@ pub(super) fn logical(writer: &mut Writer, la: &Node) {
     functional_exchanges(writer, 1, la, "functional_exchange", "FunctionalExchange", true);
     component_exchanges(writer, 1, la, "logical");
     chains(writer, 1, la, "fa:FunctionalChain", "functional_chain", "functional chains", "FunctionalChain", &["LogicalFunction"], &mut taken);
-    for realization in la.find_all("la:CapabilityRealization") {
+    // The capability the export adds to hold scenarios is nothing of the model.
+    for realization in la.find_all("la:CapabilityRealization").into_iter().filter(|c| c.id() != crate::compiler::capella_export::added_scenario_holder(la.id())) {
         writer.count("capability realizations");
         writer.remember(realization, "CapabilityRealization");
         let name = data::unique_name(&mut taken, &display_name(realization));
@@ -788,7 +791,8 @@ pub(super) fn physical(writer: &mut Writer, pa: &Node) {
     let behaviors: Vec<&Node> = components.iter().copied().filter(|c| !is_node(c)).collect();
     let mut written_nodes: HashSet<String> = HashSet::new();
     let mut nodes_to_write: Vec<&Node> = nodes.clone();
-    if !nodes.iter().any(|n| n.id() == root) {
+    // The root the export adds around the nodes is nothing of the model.
+    if !nodes.iter().any(|n| n.id() == root) && root != added_root {
         if let Some(root_node) = by_id.get(&root) {
             nodes_to_write.insert(0, root_node);
         }
@@ -945,7 +949,8 @@ pub(super) fn physical(writer: &mut Writer, pa: &Node) {
         writer.line(1, "}");
     }
     chains(writer, 1, pa, "fa:FunctionalChain", "functional_chain", "functional chains", "FunctionalChain", &["PhysicalFunction"], &mut taken);
-    for realization in pa.find_all("la:CapabilityRealization") {
+    // The capability the export adds to hold scenarios is nothing of the model.
+    for realization in pa.find_all("la:CapabilityRealization").into_iter().filter(|c| c.id() != crate::compiler::capella_export::added_scenario_holder(pa.id())) {
         writer.count("capability realizations");
         writer.remember(realization, "CapabilityRealization");
         let name = data::unique_name(&mut taken, &display_name(realization));

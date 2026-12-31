@@ -165,8 +165,21 @@ pub(super) fn write(context: &mut Context, oa: &OperationalAnalysis) -> El {
             continue;
         };
         // Capella's interaction links two activities; between entities it is a
-        // communication mean.
+        // communication mean. Between an entity and an activity it is a
+        // communication mean with the entity performing the activity: Capella
+        // refuses to load a mean ending on an activity.
         if !context.functions.contains(&from) || !context.functions.contains(&to) {
+            let performer = |end: &str| -> Option<String> {
+                if !context.functions.contains(end) {
+                    return Some(end.to_string());
+                }
+                performed.iter().find(|(_, activities)| activities.iter().any(|a| a == end)).map(|(entity, _)| entity.clone())
+            };
+            let label = exchange.label.clone().unwrap_or_else(|| xid.clone());
+            let (Some(from), Some(to)) = (performer(&from), performer(&to)) else {
+                context.note(format!("interaction '{label}' left out: it links an entity to an activity no entity performs"));
+                continue;
+            };
             let el = El::new("ownedComponentExchanges", "oa:CommunicationMean", &xid).attr("name", exchange.label.as_deref().unwrap_or("")).attr("source", &format!("#{from}")).attr("target", &format!("#{to}"));
             entity_means.push(relations::exchange(context, el, &exchange.attributes));
             continue;

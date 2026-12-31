@@ -94,6 +94,13 @@ fn root_component(level: &El, (pkg_tag, tag): (&str, &str)) -> Option<String> {
     pkg.children().iter().find(|c| c.tag() == tag && c.get("actor") != Some("true")).map(|c| c.id().to_string())
 }
 
+/// The id of the capability the export adds to a level that has none, to
+/// hold the scenarios of its elements (a scenario lives in a capability):
+/// the import leaves it out.
+pub fn added_scenario_holder(level_id: &str) -> String {
+    context::derived(&format!("{level_id}:scenario-holder"))
+}
+
 /// The id of the root configuration item the export adds to an EPBS that
 /// declares none, as Capella's own project skeleton does (DWF_DC_38): the
 /// import leaves it out.
@@ -287,7 +294,7 @@ pub fn export(model: &Model, file_stem: &str) -> Exported {
         let (owner, name) = scenarios::owner(&context, &engineering, scenario);
         // A scenario owned by a level belongs to the level's first capability;
         // the EPBS has none ArcLang declares: the one its name prefix names is made.
-        let owner = owner.map(|o| level_capability(&engineering, &o).or_else(|| epbs_realization(&mut engineering, &o, &scenario.name)).unwrap_or(o));
+        let owner = owner.map(|o| level_capability(&engineering, &o).or_else(|| epbs_realization(&mut engineering, &o, &scenario.name)).or_else(|| scenario_holder(&mut engineering, &o)).unwrap_or(o));
         let name = own_name(&engineering, owner.as_deref(), name);
         let Some(el) = scenarios::scenario(&mut context, &engineering, scenario, name) else { continue };
         match owner.and_then(|o| engineering.find_mut(&o)) {
@@ -452,6 +459,31 @@ fn epbs_realization(engineering: &mut El, level: &str, scenario: &str) -> Option
         if let Some(pkg) = level_el.find_mut(&pkg_id) {
             pkg.push(El::new("ownedCapabilityRealizations", "la:CapabilityRealization", &id).attr("name", name));
         }
+    }
+    Some(id)
+}
+
+/// In a level without capability, the capability holding the scenarios of
+/// its elements, made when missing, of the kind of the level.
+fn scenario_holder(engineering: &mut El, level: &str) -> Option<String> {
+    let level_el = engineering.find_mut(level)?;
+    let kind = level_el.kind().to_string();
+    let (pkg_kind, pkg_name, tag, holder_kind, name) = if kind.ends_with(":OperationalAnalysis") {
+        ("oa:OperationalCapabilityPkg", "Operational Capabilities", "ownedOperationalCapabilities", "oa:OperationalCapability", "Operational Capability")
+    } else if kind.ends_with(":SystemAnalysis") {
+        ("ctx:CapabilityPkg", "Capabilities", "ownedCapabilities", "ctx:Capability", "Capability")
+    } else if kind.ends_with(":LogicalArchitecture") || kind.ends_with(":PhysicalArchitecture") {
+        ("la:CapabilityRealizationPkg", "Capabilities", "ownedCapabilityRealizations", "la:CapabilityRealization", "Capability Realization")
+    } else {
+        return None;
+    };
+    let id = added_scenario_holder(level);
+    if level_el.find(&id).is_none() {
+        let pkg_id = derived(&format!("{level}:capabilities"));
+        if level_el.find(&pkg_id).is_none() {
+            level_el.push(El::new("ownedAbstractCapabilityPkg", pkg_kind, &pkg_id).attr("name", pkg_name));
+        }
+        level_el.find_mut(&pkg_id)?.push(El::new(tag, holder_kind, &id).attr("name", name));
     }
     Some(id)
 }

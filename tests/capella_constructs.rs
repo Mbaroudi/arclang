@@ -271,3 +271,78 @@ fn enumeration_literals_are_typed_and_operation_parameters_have_a_direction() {
     assert!(parameter.contains("name=\"Position\"") && parameter.contains("direction=\"IN\""), "{parameter}");
     assert_eq!(capella.matches("kind=\"MEMBER\"").count(), 1, "a FLOW item keeps its elements as they were: {capella}");
 }
+
+fn capella_of(source: &str) -> arclang::compiler::capella_export::Exported {
+    let model = Compiler::new(CompilerConfig::default()).compile_string(source).unwrap_or_else(|e| panic!("{e}\n{source}")).ast;
+    arclang::compiler::capella_export::export(&model, "m")
+}
+
+fn reimported(capella: &str) -> String {
+    arclang::compiler::capella_xmi::import_strings(capella, None, "m.capella").unwrap_or_else(|f| panic!("{}", f.message)).source
+}
+
+// Capella 7.1 (REQ_Relation_01): a requirement relation has a type. A trace
+// naming none gets the type of its kind, which the import leaves out again.
+#[test]
+fn a_requirement_relation_of_no_named_type_is_of_the_kind_of_its_trace() {
+    let source = "model M { name: \"m\" }\nrequirements {\n    requirement \"REQ-1\" { description: \"Fast\" }\n}\nlogical_architecture \"LA\" { component \"A\" { id: \"LC-A\" } }\ntrace \"LC-A\" satisfies \"REQ-1\"\n";
+    let capella = capella_of(source).capella;
+    let relation = capella.lines().find(|l| l.contains("CapellaOutgoingRelation")).expect(&capella);
+    assert!(relation.contains("relationType=\"#"), "{relation}");
+    assert!(capella.contains("ReqIFLongName=\"satisfies\""), "{capella}");
+    let back = reimported(&capella);
+    assert!(back.contains("satisfies") && !back.contains("relation: \"satisfies\""), "{back}");
+}
+
+// Capella 7.1 (DWF_DC_26): the root physical component has no physical port.
+// A first node with links is a node of an added "Physical System".
+#[test]
+fn a_first_node_with_links_is_a_node_of_an_added_physical_system() {
+    let source = "model M { name: \"m\" }\nphysical_architecture \"PA\" {\n    node \"Edge\" { id: \"PN-1\" }\n    node \"Core\" { id: \"PN-2\" }\n    physical_link \"Cable\" { id: \"PL-1\" from: \"PN-1\" to: \"PN-2\" }\n}\n";
+    let capella = capella_of(source).capella;
+    let root = capella.find("name=\"Physical System\"").expect(&capella);
+    let edge = capella.find("id=\"PN-1\"").unwrap();
+    assert!(root < edge, "Edge inside the root: {capella}");
+    assert!(capella[edge..].lines().next().unwrap().contains("nature=\"NODE\""), "{capella}");
+    let back = reimported(&capella);
+    assert!(!back.contains("Physical System"), "{back}");
+    let (e, c) = (back.find("node \"Edge\"").expect(&back), back.find("node \"Core\"").expect(&back));
+    assert!(e < c, "the nodes in their order: {back}");
+}
+
+// Capella 7.1 (DWF_DC_31, DWF_DC_32): no component exchange ends on a node.
+#[test]
+fn a_physical_exchange_between_nodes_is_left_out_with_a_note() {
+    let source = "model M { name: \"m\" }\nphysical_architecture \"PA\" {\n    node \"A\" { id: \"PN-1\" }\n    node \"B\" { id: \"PN-2\" }\n    physical_link \"Bus\" { id: \"PL-1\" from: \"PN-1\" to: \"PN-2\" }\n    physical_exchange \"Requests\" { from: \"PN-1\" to: \"PN-2\" via: \"Bus\" }\n}\n";
+    let exported = capella_of(source);
+    assert!(!exported.capella.contains("name=\"Requests\""), "{}", exported.capella);
+    assert!(exported.capella.contains("name=\"Bus\""), "the link stays");
+    assert!(exported.notes.iter().any(|n| n.contains("'Requests' left out") && n.contains("behavior components")), "{:?}", exported.notes);
+}
+
+// Capella 7.1 (DWF_DS_10, DWF_DS_07): a scenario of components is an exchange
+// scenario of their level, whose messages carry the exchange between their lifelines.
+#[test]
+fn a_scenario_of_components_is_an_exchange_scenario_of_their_level() {
+    let source = "model M { name: \"m\" }\noperational_analysis \"OA\" {\n    operational_capability \"Drive\" { id: \"OC-1\" }\n}\nlogical_architecture \"LA\" {\n    component \"Sensor\" { id: \"LC-1\" port out \"tracks\" { } }\n    component \"Planner\" { id: \"LC-2\" port in \"tracks\" { } }\n    component_exchange \"Object tracks\" { from_port: \"LC-1.tracks\" to_port: \"LC-2.tracks\" }\n}\nscenario \"Detection\" {\n    participants: [\"LC-1\", \"LC-2\"]\n    message \"LC-1\" -> \"LC-2\" \"object tracks\"\n}\n";
+    let capella = capella_of(source).capella;
+    let scenario = capella.lines().find(|l| l.contains("interaction:Scenario")).expect(&capella);
+    assert!(scenario.contains("kind=\"DATA_FLOW\""), "{scenario}");
+    // Held by a capability realization of the logical level, not by the operational capability.
+    let la = capella.find("la:LogicalArchitecture").unwrap();
+    assert!(capella.find("name=\"Detection\"").unwrap() > la, "{capella}");
+    assert!(capella.lines().any(|l| l.contains("EventSentOperation") && l.contains("operation=\"#")), "the message carries its exchange: {capella}");
+    let back = reimported(&capella);
+    assert!(!back.contains("capability_realization \"Capability Realization\""), "{back}");
+    assert!(!back.lines().any(|l| l.trim_start().starts_with("owner:")), "{back}");
+}
+
+// Capella refuses to load a communication mean ending on an activity: an
+// interaction from an actor to an activity joins the actor and the performer.
+#[test]
+fn an_interaction_from_an_actor_to_an_activity_joins_its_performer() {
+    let source = "model M { name: \"m\" }\noperational_analysis \"OA\" {\n    actor \"Driver\" { id: \"ACT-1\" }\n    entity \"Car\" {\n        id: \"ENT-1\"\n        activity \"Adjust speed\" { id: \"OA-1\" }\n    }\n    interaction \"Set speed\" { from: \"ACT-1\" to: \"OA-1\" }\n}\n";
+    let capella = capella_of(source).capella;
+    let mean = capella.lines().find(|l| l.contains("oa:CommunicationMean")).expect(&capella);
+    assert!(mean.contains("source=\"#ACT-1\"") && mean.contains("target=\"#ENT-1\""), "{mean}");
+}
