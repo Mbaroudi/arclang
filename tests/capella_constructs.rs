@@ -310,14 +310,24 @@ fn a_first_node_with_links_is_a_node_of_an_added_physical_system() {
     assert!(e < c, "the nodes in their order: {back}");
 }
 
-// Capella 7.1 (DWF_DC_31, DWF_DC_32): no component exchange ends on a node.
+// Capella 7.1 reports a component exchange ending on a node (DWF_DC_31,
+// DWF_DC_32), but the exchange is the model's: it is kept, and the note says so.
 #[test]
-fn a_physical_exchange_between_nodes_is_left_out_with_a_note() {
+fn a_physical_exchange_between_nodes_is_kept_with_a_note() {
     let source = "model M { name: \"m\" }\nphysical_architecture \"PA\" {\n    node \"A\" { id: \"PN-1\" }\n    node \"B\" { id: \"PN-2\" }\n    physical_link \"Bus\" { id: \"PL-1\" from: \"PN-1\" to: \"PN-2\" }\n    physical_exchange \"Requests\" { from: \"PN-1\" to: \"PN-2\" via: \"Bus\" }\n}\n";
     let exported = capella_of(source);
-    assert!(!exported.capella.contains("name=\"Requests\""), "{}", exported.capella);
-    assert!(exported.capella.contains("name=\"Bus\""), "the link stays");
-    assert!(exported.notes.iter().any(|n| n.contains("'Requests' left out") && n.contains("behavior components")), "{:?}", exported.notes);
+    assert!(exported.capella.contains("name=\"Requests\""), "{}", exported.capella);
+    assert!(exported.notes.iter().any(|n| n.contains("'Requests' ends on a node") && n.contains("DWF_DC_31")), "{:?}", exported.notes);
+    assert!(reimported(&exported.capella).contains("physical_exchange \"Requests\""));
+}
+
+// A scenario of a given kind (as read from Capella) keeps its messages as
+// written: no exchange is guessed for them.
+#[test]
+fn a_scenario_of_a_given_kind_gets_no_guessed_exchange() {
+    let source = "model M { name: \"m\" }\nlogical_architecture \"LA\" {\n    component \"Sensor\" { id: \"LC-1\" port out \"tracks\" { } }\n    component \"Planner\" { id: \"LC-2\" port in \"tracks\" { } }\n    component_exchange \"Object tracks\" { from_port: \"LC-1.tracks\" to_port: \"LC-2.tracks\" }\n}\nscenario \"Detection\" {\n    kind: \"DATA_FLOW\"\n    participants: [\"LC-1\", \"LC-2\"]\n    message \"LC-1\" -> \"LC-2\" \"object tracks\"\n}\n";
+    let capella = capella_of(source).capella;
+    assert!(!capella.lines().any(|l| l.contains("EventSentOperation") && l.contains("operation=")), "{capella}");
 }
 
 // Capella 7.1 (DWF_DS_10, DWF_DS_07): a scenario of components is an exchange

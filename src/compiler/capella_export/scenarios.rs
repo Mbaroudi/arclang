@@ -100,7 +100,9 @@ pub(super) fn scenario(context: &mut Context, engineering: &El, s: &Scenario, na
     // A scenario of no kind is of the kind its lifelines give (Capella's
     // DWF_DS_10): an interaction in the operational analysis, functional
     // between functions, an exchange scenario between components.
-    if !s.attributes.contains_key("kind") {
+    // A scenario read from Capella keeps its kind and its messages as written.
+    let authored = !s.attributes.contains_key("kind");
+    if authored {
         let targets: Vec<String> = s.participants.iter().filter_map(|p| context.resolve(&p.id).or_else(|| context.resolve(&p.name)).map(str::to_string)).collect();
         let operational = targets.iter().any(|t| engineering.find(t).is_some_and(|e| e.kind().contains(".oa:")));
         let kind = if operational {
@@ -227,6 +229,9 @@ pub(super) fn scenario(context: &mut Context, engineering: &El, s: &Scenario, na
         // that has its name, else the only one (Capella's DWF_DS_07).
         let mut between = 0;
         let operation = operation.or_else(|| {
+            if !authored {
+                return None;
+            }
             let (from, to) = (resolved.get(&m.from)?, resolved.get(&m.to)?);
             let joining: Vec<&(String, String, String, String)> = exchanges.iter().filter(|(_, _, f, t)| f == from && t == to).collect();
             between = joining.len();

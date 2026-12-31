@@ -300,15 +300,15 @@ pub(super) fn write(context: &mut Context, pa: &PhysicalArchitecture, above_root
         // between two components gives each end a component port.
         let mut exchanges = Vec::new();
         let mut exchange_ports: Vec<(String, El)> = Vec::new();
-        // Capella exchanges data between behavior components: an exchange
-        // ending on a node is carried by the node's links (DWF_DC_31, DWF_DC_32).
+        // Capella exchanges data between behavior components and reports an
+        // exchange ending on a node (DWF_DC_31, DWF_DC_32); the exchange is
+        // still the model's, so it is written, and the note says so.
         let node_ids: std::collections::HashSet<&str> = pa.nodes.iter().filter(|n| !is_actor(n)).map(|n| n.id.as_str()).collect();
         let on_node = |end: &str| node_ids.contains(end) || end.split_once('.').is_some_and(|(owner, _)| node_ids.contains(owner));
         for exchange in &pa.physical_exchanges {
             let label = exchange.label.clone().unwrap_or_default();
             if on_node(&exchange.from) || on_node(&exchange.to) {
-                context.note(format!("physical exchange '{label}' left out: it ends on a node, and Capella exchanges data between behavior components (the node's physical links are exported)"));
-                continue;
+                context.note(format!("physical exchange '{label}' ends on a node: Capella exchanges data between behavior components and reports it (DWF_DC_31, DWF_DC_32); deploy a behavior component on the node and end the exchange there"));
             }
             let (source, new_source) = exchange_end(context, &exchange.id, &exchange.from, "source");
             let (target, new_target) = exchange_end(context, &exchange.id, &exchange.to, "target");
