@@ -133,6 +133,14 @@ pub(super) fn scenario(context: &mut Context, engineering: &El, s: &Scenario, na
             InvariantKind::State => context.resolve(&inv.name),
         };
         let (Some(lifeline), Some(related)) = (role(&inv.lifeline), related.map(str::to_string)) else { continue };
+        // Capella wants the state of a lifeline in a machine of its component (DWF_DS_21).
+        let component = resolved.get(&inv.lifeline).and_then(|target| engineering.find(target));
+        if inv.kind == InvariantKind::State && component.is_some_and(|c| c.kind().contains("Component") && c.find(&related).is_none()) {
+            context.note(format!(
+                "state '{}' on '{}' in scenario '{}' belongs to a machine that '{}' does not own, and Capella requires it to (DWF_DS_21); give the machine `owner: \"{}\"`",
+                inv.name, inv.lifeline, s.name, inv.lifeline, inv.lifeline
+            ));
+        }
         let iid = if inv.id.is_empty() { derived(&format!("{id}:invariant:{index}")) } else { inv.id.clone() };
         let (depth, parent) = invariant_place.get(&index).map_or((0, None), |(d, p)| (*d, Some(*p)));
         frames.push(Frame { start: inv.start, end: inv.end, depth, parent, what: What::Invariant { id: iid, lifeline, related, state: inv.kind == InvariantKind::State } });
@@ -217,12 +225,19 @@ pub(super) fn scenario(context: &mut Context, engineering: &El, s: &Scenario, na
         let operation = m.attributes.get("exchange").and_then(|e| e.as_string()).and_then(|e| context.resolve(e)).map(|e| format!("#{e}"));
         // A message naming no exchange carries the one between its lifelines
         // that has its name, else the only one (Capella's DWF_DS_07).
+        let mut between = 0;
         let operation = operation.or_else(|| {
             let (from, to) = (resolved.get(&m.from)?, resolved.get(&m.to)?);
-            let between: Vec<&(String, String, String, String)> = exchanges.iter().filter(|(_, _, f, t)| f == from && t == to).collect();
-            let named = between.iter().find(|(_, name, _, _)| name.eq_ignore_ascii_case(&m.label));
-            named.or(if between.len() == 1 { between.first() } else { None }).map(|(id, ..)| format!("#{id}"))
+            let joining: Vec<&(String, String, String, String)> = exchanges.iter().filter(|(_, _, f, t)| f == from && t == to).collect();
+            between = joining.len();
+            let named = joining.iter().find(|(_, name, _, _)| name.eq_ignore_ascii_case(&m.label));
+            named.or(if joining.len() == 1 { joining.first() } else { None }).map(|(id, ..)| format!("#{id}"))
         });
+        // An exchange scenario's message carries an exchange: say what the model lacks.
+        if operation.is_none() && matches!(el.get("kind"), Some("DATA_FLOW" | "INTERFACE")) {
+            let lack = if between == 0 { format!("no exchange goes from '{}' to '{}' in the model", m.from, m.to) } else { format!("{between} exchanges go from '{}' to '{}', none named like it", m.from, m.to) };
+            context.note(format!("message '{}' of scenario '{}' carries no exchange: {lack}, and Capella requires one (DWF_DS_07); {}", m.label, s.name, if between == 0 { "add one between them" } else { "name it with `exchange:`" }));
+        }
         events.push(El::new("ownedEvents", "interaction:EventSentOperation", &sent).opt("operation", operation.as_deref()));
         events.push(El::new("ownedEvents", "interaction:EventReceiptOperation", &received).opt("operation", operation.as_deref()));
         // A message written with neither kind nor type is of no kind in Capella.

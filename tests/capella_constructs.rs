@@ -346,3 +346,14 @@ fn an_interaction_from_an_actor_to_an_activity_joins_its_performer() {
     let mean = capella.lines().find(|l| l.contains("oa:CommunicationMean")).expect(&capella);
     assert!(mean.contains("source=\"#ACT-1\"") && mean.contains("target=\"#ENT-1\""), "{mean}");
 }
+
+// What Capella would report of a scenario and the model alone can supply is said, not guessed.
+#[test]
+fn a_scenario_message_without_exchange_and_a_state_of_another_machine_are_reported() {
+    let source = "model M { name: \"m\" }\nlogical_architecture \"LA\" {\n    component \"Sensor\" { id: \"LC-1\" }\n    component \"Planner\" { id: \"LC-2\" }\n}\nstate_machine \"Modes\" {\n    initial: \"Idle\"\n    mode Idle { }\n    mode Busy { }\n    transition Idle -> Busy { }\n}\nscenario \"Detection\" {\n    participants: [\"LC-1\", \"LC-2\"]\n    state \"LC-2\" \"Busy\"\n    message \"LC-1\" -> \"LC-2\" \"tracks\"\n}\n";
+    let exported = capella_of(source);
+    let notes = exported.notes.join("\n");
+    assert!(notes.contains("message 'tracks' of scenario 'Detection' carries no exchange: no exchange goes from 'LC-1' to 'LC-2'") && notes.contains("add one between them"), "{notes}");
+    assert!(notes.contains("state 'Busy' on 'LC-2' in scenario 'Detection' belongs to a machine that 'LC-2' does not own") && notes.contains("owner: \"LC-2\""), "{notes}");
+    assert!(exported.capella.contains("name=\"tracks\""), "the message is still exported");
+}
