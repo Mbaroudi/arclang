@@ -83,6 +83,29 @@ pub(super) fn write(context: &Context, epbs: &Epbs, project_id: &str) -> El {
     for root in &roots {
         pkg.push(El::new("ownedParts", "cs:Part", &derived(&format!("{}:part", root.id))).attr("name", root.name).attr("abstractType", &format!("#{}", root.id)));
     }
+    // An EPBS without an item gets the root item of Capella's skeleton (DWF_DC_38).
+    if roots.is_empty() {
+        let root = super::added_root_epbs(&id);
+        pkg.push(El::new("ownedConfigurationItems", "epbs:ConfigurationItem", &root).attr("name", "System").attr("kind", "SystemCI"));
+        pkg.push(El::new("ownedParts", "cs:Part", &derived(&format!("{root}:part"))).attr("name", "System").attr("abstractType", &format!("#{root}")));
+    }
     level.push(pkg);
     level
+}
+
+/// An EPBS the model does not declare: as Capella's own project skeleton,
+/// a package holding the root configuration item (`SystemCI`) and its part.
+/// Its root item realizes the root physical component, when there is one.
+pub(super) fn empty(project_id: &str, physical_root: Option<&str>) -> El {
+    let id = derived(&format!("{project_id}:epbs"));
+    let root = super::added_root_epbs(&id);
+    let mut item = El::new("ownedConfigurationItems", "epbs:ConfigurationItem", &root).attr("name", "System").attr("kind", "SystemCI");
+    if let Some(target) = physical_root {
+        item.push(super::realization("ownedPhysicalArtifactRealizations", "epbs:PhysicalArtifactRealization", &root, target));
+    }
+    let pkg = El::new("ownedConfigurationItemPkg", "epbs:ConfigurationItemPkg", &derived(&format!("{id}:items")))
+        .attr("name", "Configuration Items")
+        .with(item)
+        .with(El::new("ownedParts", "cs:Part", &derived(&format!("{root}:part"))).attr("name", "System").attr("abstractType", &format!("#{root}")));
+    El::new("ownedArchitectures", "epbs:EPBSArchitecture", &id).attr("name", "EPBS Architecture").with(pkg)
 }

@@ -64,6 +64,43 @@ pub fn added_root_system(system_analysis_id: &str) -> String {
     context::derived(&format!("{system_analysis_id}:system"))
 }
 
+/// The id of the root the export adds to a logical architecture whose
+/// top-level components (not actors) are several: Capella wants one root
+/// (DWF_DC_38). The import writes its components back at the top.
+pub fn added_root_logical(logical_architecture_id: &str) -> String {
+    context::derived(&format!("{logical_architecture_id}:system"))
+}
+
+/// The id of the root the export adds to a physical architecture the model
+/// does not declare: the import leaves it out.
+pub fn added_root_physical(physical_architecture_id: &str) -> String {
+    context::derived(&format!("{physical_architecture_id}:system"))
+}
+
+/// The component package of a level the model does not declare, as in
+/// Capella's own project skeleton: its root component and the part of it.
+/// Without one, Capella's rule DWF_DC_38 fails on the level.
+pub(super) fn skeleton_components(level_id: &str, (pkg_tag, pkg_kind): (&str, &str), (tag, kind): (&str, &str), root_id: &str, name: &str) -> El {
+    El::new(pkg_tag, pkg_kind, &context::derived(&format!("{level_id}:components")))
+        .attr("name", "Structure")
+        .with(El::new(tag, kind, root_id).attr("name", name))
+        .with(El::new("ownedParts", "cs:Part", &context::derived(&format!("{root_id}:part"))).attr("name", name).attr("abstractType", &format!("#{root_id}")))
+}
+
+/// The root component of a written level: the first one of its component
+/// package that is not an actor.
+fn root_component(level: &El, (pkg_tag, tag): (&str, &str)) -> Option<String> {
+    let pkg = level.children().iter().find(|c| c.tag() == pkg_tag)?;
+    pkg.children().iter().find(|c| c.tag() == tag && c.get("actor") != Some("true")).map(|c| c.id().to_string())
+}
+
+/// The id of the root configuration item the export adds to an EPBS that
+/// declares none, as Capella's own project skeleton does (DWF_DC_38): the
+/// import leaves it out.
+pub fn added_root_epbs(epbs_id: &str) -> String {
+    context::derived(&format!("{epbs_id}:system"))
+}
+
 pub fn export(model: &Model, file_stem: &str) -> Exported {
     let safe = safe_ids::model_with_safe_ids(model);
     let model = safe.as_ref().map(|(model, _)| model).unwrap_or(model);
@@ -186,7 +223,7 @@ pub fn export(model: &Model, file_stem: &str) -> Exported {
     }
     let epbs_el = match model.epbs.first() {
         Some(e) => epbs::write(&context, e, &project_id),
-        None => El::new("ownedArchitectures", "epbs:EPBSArchitecture", &derived(&format!("{project_id}:epbs"))).attr("name", "EPBS Architecture"),
+        None => epbs::empty(&project_id, root_component(&pa_el, ("ownedPhysicalComponentPkg", "ownedPhysicalComponents")).as_deref()),
     };
     // A level realizes the one above it when both are there.
     let kept = |level: &str| match model.attributes.get("capella_levels") {
@@ -349,7 +386,9 @@ fn level_component(engineering: &El, id: &str) -> Option<String> {
 /// component package of the first level that has one (the system
 /// analysis's structure first), as Capella keeps a machine there.
 fn unowned_machine(engineering: &El, index: &diagrams::Index, functions: &[String], first_system_component: Option<&str>, levels: &[&str]) -> Option<(String, &'static str)> {
-    let is_component = |id: &str| index.kind.get(id).is_some_and(|k| k.ends_with("Component") && !k.ends_with("Pkg"));
+    // A root the export adds is nothing of the model: it owns no machine.
+    let added: Vec<String> = levels.iter().flat_map(|l| [added_root_system(l), added_root_logical(l), added_root_physical(l)]).collect();
+    let is_component = |id: &str| index.kind.get(id).is_some_and(|k| k.ends_with("Component") && !k.ends_with("Pkg")) && !added.iter().any(|a| a == id);
     let mut performers: Vec<&str> = Vec::new();
     for performer in functions.iter().filter_map(|f| index.performer.get(f).map(String::as_str)) {
         if !performers.contains(&performer) {

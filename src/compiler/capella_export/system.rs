@@ -251,6 +251,8 @@ fn contains_function(function: &SystemFunction, id: &str) -> bool {
 
 /// An empty system analysis, for a model that declares none.
 pub(super) fn empty(project_id: &str) -> El {
-    // As Capella's own empty project: no package, no root function.
-    El::new("ownedArchitectures", "ctx:SystemAnalysis", &derived(&format!("{project_id}:sa"))).attr("name", "System Analysis")
+    // As Capella's own empty project: its system, no root function.
+    let id = derived(&format!("{project_id}:sa"));
+    let components = super::skeleton_components(&id, ("ownedSystemComponentPkg", "ctx:SystemComponentPkg"), ("ownedSystemComponents", "ctx:SystemComponent"), &super::added_root_system(&id), "System");
+    El::new("ownedArchitectures", "ctx:SystemAnalysis", &id).attr("name", "System Analysis").with(components)
 }

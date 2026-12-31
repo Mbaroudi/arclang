@@ -86,6 +86,13 @@ fn interface_id(interface: &LogicalInterface, index: usize) -> String {
     id_of(&interface.attributes, &format!("interface:{index}:{}", interface.name))
 }
 
+/// The name of the type an exchange item element names (by id or by name).
+fn type_name<'a>(model: &'a Model, element: &'a str, id: &str) -> &'a str {
+    let classes = model.classes.iter().map(|c| (c.id.as_str(), c.name.as_str()));
+    let types = model.data_types.iter().map(|t| (t.id.as_str(), t.name.as_str()));
+    classes.chain(types).find(|(i, n)| *i == id || *n == element).map(|(_, n)| n).unwrap_or(element)
+}
+
 /// The data package of the model, or `None` when it declares no data.
 pub(super) fn package(context: &Context, model: &Model, level_id: &str) -> Option<El> {
     let events = super::behavior::events(&model.state_machines);
@@ -98,7 +105,8 @@ pub(super) fn package(context: &Context, model: &Model, level_id: &str) -> Optio
         if let Some(values) = &t.enumeration_values {
             let mut el = El::new("ownedDataTypes", "datatype:Enumeration", &t.id).attr("name", &t.name);
             for value in values {
-                el.push(El::new("ownedLiterals", "datavalue:EnumerationLiteral", &derived(&format!("{}:literal:{}", t.id, value.name))).attr("name", &value.name));
+                // A literal is typed by its enumeration (Capella's DWF_D_56).
+                el.push(El::new("ownedLiterals", "datavalue:EnumerationLiteral", &derived(&format!("{}:literal:{}", t.id, value.name))).attr("name", &value.name).attr("abstractType", &format!("#{}", t.id)));
             }
             pkg.push(apply(el, &t.attributes, &["values", "base", "unit", "unit_name"]));
             continue;
@@ -160,7 +168,15 @@ pub(super) fn package(context: &Context, model: &Model, level_id: &str) -> Optio
             if let Some(t) = context.resolve_type(element).or_else(|| context.resolve(element)) {
                 let id = derived(&format!("{}:element:{index}", item.id));
                 let [min, max] = cardinalities(&id, None);
-                el.push(El::new("ownedElements", "information:ExchangeItemElement", &id).attr("abstractType", &format!("#{t}")).attr("direction", "UNSET").with(min).with(max));
+                let parameter = El::new("ownedElements", "information:ExchangeItemElement", &id);
+                // An operation takes parameters: members with a direction
+                // (Capella's DWF_I_01 and DWF_D_43), named after their type.
+                let parameter = if mechanism == "OPERATION" {
+                    parameter.attr("name", type_name(model, element, t)).attr("kind", "MEMBER").attr("abstractType", &format!("#{t}")).attr("direction", "IN")
+                } else {
+                    parameter.attr("abstractType", &format!("#{t}")).attr("direction", "UNSET")
+                };
+                el.push(parameter.with(min).with(max));
             }
         }
         pkg.push(el);

@@ -257,3 +257,17 @@ fn the_property_values_of_a_link_are_read_in_key_order() {
     let (zeta, zzz) = (line.find("zeta:").expect("zeta"), line.find("zzz:").expect("zzz"));
     assert!(zeta < zzz, "in key order: {line}");
 }
+
+// Capella 7.1 (#309, #306): a literal is typed by its enumeration, and the
+// elements of an OPERATION exchange item are its parameters.
+#[test]
+fn enumeration_literals_are_typed_and_operation_parameters_have_a_direction() {
+    let source = "model M { name: \"m\" }\nlogical_architecture \"LA\" { component \"A\" { id: \"LC-A\" } }\nenumeration \"Color\" { id: \"EN-COLOR\" values: [\"WHITE\", \"BLACK\"] }\nclass \"Position\" { id: \"CL-POS\" }\nexchange_item \"move\" { id: \"EI-MOVE\" mechanism: \"OPERATION\" elements: [\"CL-POS\"] }\nexchange_item \"state\" { id: \"EI-STATE\" mechanism: \"FLOW\" elements: [\"CL-POS\"] }\n";
+    let model = Compiler::new(CompilerConfig::default()).compile_string(source).unwrap().ast;
+    let capella = arclang::compiler::capella_export::export(&model, "m").capella;
+    assert_eq!(capella.matches("EnumerationLiteral\"").count(), capella.matches("abstractType=\"#EN-COLOR\"").count(), "{capella}");
+    assert_eq!(capella.matches("abstractType=\"#EN-COLOR\"").count(), 2, "{capella}");
+    let parameter = capella.lines().find(|l| l.contains("ExchangeItemElement") && l.contains("kind=\"MEMBER\"")).expect("a parameter");
+    assert!(parameter.contains("name=\"Position\"") && parameter.contains("direction=\"IN\""), "{parameter}");
+    assert_eq!(capella.matches("kind=\"MEMBER\"").count(), 1, "a FLOW item keeps its elements as they were: {capella}");
+}

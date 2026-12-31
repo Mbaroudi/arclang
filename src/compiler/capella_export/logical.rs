@@ -199,7 +199,28 @@ pub(super) fn write(context: &mut Context, la: &LogicalArchitecture, above_root:
     }
 
     let mut pkg = El::new("ownedLogicalComponentPkg", "la:LogicalComponentPkg", &derived(&format!("{id}:components"))).attr("name", "Structure");
-    for c in &la.components {
+    let part = |c: &LogicalComponent, tag: &str| El::new(tag, "cs:Part", &derived(&format!("{}:part", c.id))).attr("name", &c.name).attr("abstractType", &format!("#{}", c.id));
+    let (actors, systems): (Vec<&LogicalComponent>, Vec<&LogicalComponent>) = la.components.iter().partition(|c| super::context::flag(&c.attributes, "actor"));
+    // Capella wants one root component (DWF_DC_38): several top-level
+    // components are the parts of a "Logical System" added around them, and
+    // a level without one gets it, as in Capella's own skeleton.
+    let (top, root): (Vec<&LogicalComponent>, Option<El>) = if systems.len() != 1 {
+        let root_id = super::added_root_logical(&id);
+        let mut root = El::new("ownedLogicalComponents", "la:LogicalComponent", &root_id).attr("name", "Logical System");
+        for c in &systems {
+            root.push(part(c, "ownedFeatures"));
+        }
+        for c in &systems {
+            root.push(component(context, c, &placed));
+        }
+        (actors, Some(root))
+    } else {
+        (la.components.iter().collect(), None)
+    };
+    if let Some(root) = &root {
+        pkg.push(root.clone());
+    }
+    for c in &top {
         pkg.push(component(context, c, &placed));
     }
     for exchange in &la.component_exchanges {
@@ -207,8 +228,12 @@ pub(super) fn write(context: &mut Context, la: &LogicalArchitecture, above_root:
             pkg.push(el);
         }
     }
-    for c in &la.components {
-        pkg.push(El::new("ownedParts", "cs:Part", &derived(&format!("{}:part", c.id))).attr("name", &c.name).attr("abstractType", &format!("#{}", c.id)));
+    if root.is_some() {
+        let root_id = super::added_root_logical(&id);
+        pkg.push(El::new("ownedParts", "cs:Part", &derived(&format!("{root_id}:part"))).attr("name", "Logical System").attr("abstractType", &format!("#{root_id}")));
+    }
+    for c in &top {
+        pkg.push(part(c, "ownedParts"));
     }
     level.push(pkg);
 
@@ -244,6 +269,8 @@ pub(super) fn capability_realization(context: &Context, realization: &crate::com
 
 /// An empty logical architecture.
 pub(super) fn empty(project_id: &str) -> El {
-    // As Capella's own empty project: no package, no root function.
-    El::new("ownedArchitectures", "la:LogicalArchitecture", &derived(&format!("{project_id}:la"))).attr("name", "Logical Architecture")
+    // As Capella's own empty project: its logical system, no root function.
+    let id = derived(&format!("{project_id}:la"));
+    let components = super::skeleton_components(&id, ("ownedLogicalComponentPkg", "la:LogicalComponentPkg"), ("ownedLogicalComponents", "la:LogicalComponent"), &super::added_root_logical(&id), "Logical System");
+    El::new("ownedArchitectures", "la:LogicalArchitecture", &id).attr("name", "Logical Architecture").with(components)
 }

@@ -718,8 +718,22 @@ pub(super) fn logical(writer: &mut Writer, la: &Node) {
     let mut tree = FunctionTree::of(la, "la:LogicalFunction");
     let all_components = la.find_all("la:LogicalComponent");
     let nested: HashSet<String> = all_components.iter().flat_map(|p| p.tagged("ownedLogicalComponents").map(|x| x.id().to_string())).collect();
+    // The root the export adds around several top-level components holds
+    // nothing of the model: its components are written at the top.
+    let added_root = crate::compiler::capella_export::added_root_logical(la.id());
+    let is_added = |c: &Node| {
+        c.id() == added_root
+            && c.attr("actor") != Some("true")
+            && c.children.iter().all(|x| x.tag == "ownedFeatures" || x.tag == "ownedLogicalComponents")
+    };
     for root in all_components.iter().copied().filter(|c| !nested.contains(c.id())) {
-        logical_component(writer, 1, root, &mut tree, &mut taken);
+        if is_added(root) {
+            for child in root.tagged("ownedLogicalComponents") {
+                logical_component(writer, 1, child, &mut tree, &mut taken);
+            }
+        } else {
+            logical_component(writer, 1, root, &mut tree, &mut taken);
+        }
     }
     unallocated_functions(writer, 1, &mut tree, "LogicalFunction", "logical functions (performed by no component)", &mut taken);
     functional_exchanges(writer, 1, la, "functional_exchange", "FunctionalExchange", true);
@@ -744,7 +758,9 @@ pub(super) fn physical(writer: &mut Writer, pa: &Node) {
     writer.line(0, &format!("physical_architecture {} {{", string_literal(&display_name(pa))));
     writer.line(1, &format!("id: {}", string_literal(pa.id())));
     let mut taken: HashSet<String> = HashSet::new();
-    let components: Vec<&Node> = pa.find_all("pa:PhysicalComponent");
+    // The root the export adds to a physical architecture the model does not declare.
+    let added_root = crate::compiler::capella_export::added_root_physical(pa.id());
+    let components: Vec<&Node> = pa.find_all("pa:PhysicalComponent").into_iter().filter(|c| !(c.id() == added_root && c.children.is_empty())).collect();
     // Where a behavior component is deployed: the node whose part holds its part.
     let mut deployed_on: HashMap<String, String> = HashMap::new();
     for link in pa.find_all("deployment:PartDeploymentLink") {
@@ -949,6 +965,8 @@ pub(super) fn epbs(writer: &mut Writer, architecture: &Node) {
         .find_all("epbs:ConfigurationItem")
         .into_iter()
         .filter(|item| !architecture.find_all("epbs:ConfigurationItem").iter().any(|p| p.tagged("ownedConfigurationItems").any(|c| c.id() == item.id())))
+        // The root item the export adds to an EPBS the model does not declare.
+        .filter(|item| !(item.id() == crate::compiler::capella_export::added_root_epbs(architecture.id()) && item.tagged("ownedConfigurationItems").next().is_none()))
         .collect();
     if roots.is_empty() {
         return;

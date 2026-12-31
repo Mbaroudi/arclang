@@ -386,8 +386,14 @@ pub(super) fn write(context: &mut Context, pa: &PhysicalArchitecture, above_root
             }
             pkg.push(part);
         }
-    } else if !pa.links.is_empty() || !pa.physical_exchanges.is_empty() {
-        context.note("physical links and exchanges left out: the physical architecture has no node".to_string());
+    } else {
+        if !pa.links.is_empty() || !pa.physical_exchanges.is_empty() {
+            context.note("physical links and exchanges left out: the physical architecture has no node".to_string());
+        }
+        // Capella wants one root component (DWF_DC_38): as in its own skeleton.
+        let root = super::added_root_physical(&id);
+        pkg.push(El::new("ownedPhysicalComponents", "pa:PhysicalComponent", &root).attr("name", "Physical System"));
+        pkg.push(El::new("ownedParts", "cs:Part", &derived(&format!("{root}:part"))).attr("name", "Physical System").attr("abstractType", &format!("#{root}")));
     }
     level.push(pkg);
 
@@ -402,6 +408,8 @@ pub(super) fn write(context: &mut Context, pa: &PhysicalArchitecture, above_root
 
 /// An empty physical architecture.
 pub(super) fn empty(project_id: &str) -> El {
-    // As Capella's own empty project: no package, no root function.
-    El::new("ownedArchitectures", "pa:PhysicalArchitecture", &derived(&format!("{project_id}:pa"))).attr("name", "Physical Architecture")
+    // As Capella's own empty project: its physical system, no root function.
+    let id = derived(&format!("{project_id}:pa"));
+    let components = super::skeleton_components(&id, ("ownedPhysicalComponentPkg", "pa:PhysicalComponentPkg"), ("ownedPhysicalComponents", "pa:PhysicalComponent"), &super::added_root_physical(&id), "Physical System");
+    El::new("ownedArchitectures", "pa:PhysicalArchitecture", &id).attr("name", "Physical Architecture").with(components)
 }
