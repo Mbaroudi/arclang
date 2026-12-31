@@ -284,3 +284,107 @@ test('what the view no longer draws is left out when the file is written', () =>
   const file = scope.toFile();
   assert.deepEqual(file.arrangements, [{ view: 'lab', open: null, folded: [], places: { C: { dx: 5, dy: 5 } } }], JSON.stringify(file));
 });
+
+// --- filters: what kinds of boxes and lines a view greys out or hides (#295) ---
+const { filters } = require(join(viewer, 'arcviz-scope.js'));
+const at = (id, kind, layer, children) => ({ id, labels: [{ text: id }], ports: [], children: children || [], arc: { kind, ...(layer ? { layer } : {}) } });
+const levelled = () => [{
+  id: 'mcb',
+  children: [
+    at('M', 'mission', 'SA', [at('C1', 'capability', 'SA')]),
+    at('OC', 'operational_capability', 'OA'),
+    at('F', 'function', 'SA'),
+    at('LF', 'function', 'LA'),
+    at('R', 'requirement'),
+  ],
+  edges: [
+    { id: 'e1', sources: ['C1'], targets: ['OC'], arc: { kind: 'realization' } },
+    { id: 'e2', sources: ['LF'], targets: ['F'], arc: { kind: 'realization' } },
+    { id: 'e3', sources: ['R'], targets: ['F'], arc: { kind: 'trace' } },
+  ],
+  arc: { view: 'mcb' },
+}];
+const levelledScope = (storage, initial) => create({ graphs: levelled(), collapse, storage, storageKey: 'arcviz:levels', initial });
+
+test('a kind of box is told apart by its level: a system function is not a logical one', () => {
+  assert.equal(filters.boxKey({ kind: 'function', layer: 'SA' }), 'SA/function');
+  assert.equal(filters.boxKey({ kind: 'function', layer: 'LA' }), 'LA/function');
+  assert.equal(filters.boxKey({ kind: 'requirement' }), 'requirement');
+});
+
+test('the filter menu lists the kinds of boxes level by level, in the order of the levels', () => {
+  const kinds = filters.kindsOf(levelled()[0]);
+  assert.deepEqual(kinds.levels.map((level) => [level.level, level.name, level.boxes.map((box) => box.key)]), [
+    ['OA', 'Operational', ['OA/operational_capability']],
+    ['SA', 'System', ['SA/mission', 'SA/capability', 'SA/function']],
+    ['LA', 'Logical', ['LA/function']],
+    ['', 'No level', ['requirement']],
+  ]);
+  assert.deepEqual(kinds.lines, ['realization', 'trace']);
+});
+
+test('a hidden kind takes its boxes, what they hold and their lines with it; a greyed one stays', () => {
+  const scope = levelledScope(memory());
+  scope.setShown('mcb', ['SA/mission'], 'hidden');
+  scope.setShown('mcb', ['LA/function'], 'greyed');
+  const shown = filters.hide(JSON.parse(JSON.stringify(levelled()[0])), scope.filtersOf('mcb'));
+  assert.deepEqual(shown.children.map((node) => node.id), ['OC', 'F', 'LF', 'R']);
+  assert.deepEqual(shown.edges.map((edge) => edge.id), ['e2', 'e3'], 'the line from the hidden capability goes');
+  assert.equal(filters.modeOf(scope.filtersOf('mcb'), 'LA/function'), 'greyed');
+  assert.equal(filters.modeOf(scope.filtersOf('mcb'), 'SA/function'), 'shown');
+});
+
+test('a kind of line is hidden or greyed on its own', () => {
+  const scope = levelledScope(memory());
+  scope.setShown('mcb', ['trace'], 'hidden', true);
+  const shown = filters.hide(JSON.parse(JSON.stringify(levelled()[0])), scope.filtersOf('mcb'));
+  assert.deepEqual(shown.edges.map((edge) => edge.id), ['e1', 'e2']);
+  assert.equal(shown.children.length, 5, 'no box goes with it');
+  assert.equal(filters.modeOf(scope.filtersOf('mcb'), 'trace', true), 'hidden');
+});
+
+test('a whole level is greyed or hidden at once, and shown again', () => {
+  const scope = levelledScope(memory());
+  const system = filters.kindsOf(levelled()[0]).levels.find((level) => level.level === 'SA').boxes.map((box) => box.key);
+  scope.setShown('mcb', system, 'greyed');
+  assert.deepEqual([...scope.filtersOf('mcb').greyed].sort(), ['SA/capability', 'SA/function', 'SA/mission']);
+  scope.setShown('mcb', system, 'hidden');
+  assert.deepEqual([...scope.filtersOf('mcb').greyed], [], 'a kind is in one state at a time');
+  assert.equal(scope.filtersOf('mcb').hidden.size, 3);
+  scope.setShown('mcb', system, 'shown');
+  assert.equal(scope.filtersOf('mcb').hidden.size, 0);
+});
+
+test('what is greyed or hidden changes the signature of the drawing only when something is hidden', () => {
+  const scope = levelledScope(memory());
+  const before = scope.filterSignature('mcb');
+  scope.setShown('mcb', ['SA/function'], 'greyed');
+  assert.equal(scope.filterSignature('mcb'), before, 'greying needs no new layout');
+  scope.setShown('mcb', ['SA/function'], 'hidden');
+  assert.notEqual(scope.filterSignature('mcb'), before);
+});
+
+test('what is greyed or hidden is kept with the view in the layout file, and read back', () => {
+  const storage = memory();
+  const scope = levelledScope(storage);
+  scope.setShown('mcb', ['OA/operational_capability'], 'greyed');
+  scope.setShown('mcb', ['SA/mission'], 'hidden');
+  scope.setShown('mcb', ['trace'], 'hidden', true);
+  const written = scope.toFile();
+  assert.deepEqual(written.views, { mcb: { folded: [], open: null, filters: { greyed: ['OA/operational_capability'], hidden: ['SA/mission'], hidden_lines: ['trace'] } } });
+  const again = levelledScope(memory(), written);
+  assert.deepEqual([...again.filtersOf('mcb').greyed], ['OA/operational_capability']);
+  assert.deepEqual([...again.filtersOf('mcb').hiddenLines], ['trace']);
+  assert.equal(again.dirty(), false);
+  scope.setShown('mcb', ['OA/operational_capability', 'SA/mission'], 'shown');
+  scope.setShown('mcb', ['trace'], 'shown', true);
+  assert.deepEqual(scope.toFile().views, {}, 'a view shown whole is not written');
+});
+
+test('a filter of the layout file naming a kind the view does not draw, or not a kind, is left out', () => {
+  const file = { arclang_layout: '1', arrangements: [], views: { mcb: { folded: [], open: null, filters: { hidden: ['PA/physical_node', 'SA/function', 7, '<b>'], greyed: 'junk', hidden_lines: ['trace', 'flow'] } } } };
+  const scope = levelledScope(memory(), file);
+  assert.deepEqual([...scope.filtersOf('mcb').hidden], ['SA/function']);
+  assert.deepEqual([...scope.filtersOf('mcb').greyed], []);
+  assert.deepEqual([...scope.filtersOf('mcb').hiddenLines], ['trace']);
+});

@@ -552,85 +552,137 @@
     // The automatic layout is computed once; the reader's placement is
     // applied on top of it each time a box is moved.
     // --- filters --------------------------------------------------------
-    const filtersOf = (view) => {
-      if (!state.filters.has(view)) state.filters.set(view, { nodes: new Set(), edges: new Set(), ports: false, labels: false });
+    // Kinds of boxes (level by level) and of lines are shown, greyed out or
+    // hidden; that is kept by the scope, with the view, in the layout file.
+    // Ports and names of lines are shown or not for the visit only.
+    const kindFilters = deps.scope.filters;
+    const showsOf = (view) => {
+      if (!state.filters.has(view)) state.filters.set(view, { ports: false, labels: false });
       return state.filters.get(view);
     };
-    const filterSignature = (view) => {
-      const filters = filtersOf(view);
-      return `|f:${[...filters.nodes].sort().join(',')}|e:${[...filters.edges].sort().join(',')}`;
-    };
+    const filterSignature = (view) => scope.filterSignature(view);
+    const MODE_LABEL = { shown: 'Show', greyed: 'Grey out', hidden: 'Hide' };
 
-    /** The graph without the kinds filtered out, and the edges that touched them. */
-    function applyFilters(graph, filters) {
-      if (filters.nodes.size === 0 && filters.edges.size === 0) return graph;
-      const gone = new Set();
-      const prune = (node) => {
-        node.children = (node.children || []).filter((child) => {
-          const out = filters.nodes.has((child.arc || {}).kind);
-          if (out) collect(child);
-          return !out;
-        });
-        node.children.forEach(prune);
-      };
-      const collect = (node) => {
-        gone.add(node.id);
-        for (const port of node.ports || []) gone.add(port.id);
-        (node.children || []).forEach(collect);
-      };
-      prune(graph);
-      const touches = (edge) => [...(edge.sources || []), ...(edge.targets || [])].some((end) => gone.has(end))
-        || gone.has((edge.arc || {}).source_node) || gone.has((edge.arc || {}).target_node);
-      const sweep = (holder) => {
-        if (holder.edges) holder.edges = holder.edges.filter((edge) => !filters.edges.has((edge.arc || {}).kind) && !touches(edge));
-        (holder.children || []).forEach(sweep);
-      };
-      sweep(graph);
-      return graph;
+    /** Fade what the active view greys out: its boxes, and the lines of greyed kinds or ending on a greyed box. */
+    function markGreyed(view) {
+      const shown = scope.filtersOf(state.active);
+      const greyedBoxes = new Set();
+      for (const box of canvas.querySelectorAll('.av-node')) {
+        const entry = view.index.nodes.get(box.dataset.id);
+        const greyed = Boolean(entry) && shown.greyed.has(kindFilters.boxKey(entry.node.arc));
+        box.classList.toggle('is-greyed', greyed);
+        if (greyed) greyedBoxes.add(box.dataset.id);
+      }
+      for (const line of canvas.querySelectorAll('.av-edge')) {
+        line.classList.toggle('is-greyed', shown.greyedLines.has(line.dataset.kind) || greyedBoxes.has(line.dataset.source) || greyedBoxes.has(line.dataset.target));
+      }
     }
 
-    /** Every kind of box and of line a view may draw, for the filter menu. */
-    function kindsIn(graph) {
-      const nodes = new Set();
-      const edges = new Set();
-      const walk = (holder) => {
-        for (const child of holder.children || []) { nodes.add((child.arc || {}).kind); walk(child); }
-        for (const edge of holder.edges || []) edges.add((edge.arc || {}).kind);
-      };
-      walk(scope.shape(graph));
-      nodes.delete(undefined);
-      edges.delete(undefined);
-      return { nodes: [...nodes], edges: [...edges] };
+    /** Show, grey out or hide kinds in the active view, then draw it again (only hiding needs a new layout). */
+    async function setShown(keys, mode, lines = false) {
+      const id = state.active;
+      const before = filterSignature(id);
+      scope.setShown(id, keys, mode, lines);
+      exportMenu.setBadge(!onLayout && scope.dirty() ? '•' : '');
+      reportLayout();
+      if (filterSignature(id) !== before) {
+        state.views.delete(scope.key(id) + filterSignature(id));
+        await redraw();
+        return;
+      }
+      const view = await activeView();
+      if (view && state.active === id) markGreyed(view);
+      drawFilterMenu(graphs.find((graph) => graph.id === id));
+    }
+
+    /** Three buttons, one per state: what a kind or a whole level is shown as. */
+    function modeSwitch(label, mode, change) {
+      return el('div', { class: 'arcviz-filter-modes', role: 'radiogroup', 'aria-label': label }, kindFilters.MODES.map((option) => el('button', {
+        type: 'button',
+        role: 'radio',
+        class: `arcviz-filter-mode is-${option}`,
+        'aria-checked': String(mode === option),
+        title: `${MODE_LABEL[option]} ${label}`,
+        text: MODE_LABEL[option],
+        onclick: () => { if (mode !== option) change(option); },
+      })));
     }
 
     function drawFilterMenu(graph) {
       filterList.textContent = '';
-      const filters = filtersOf(graph.id);
+      const shows = showsOf(graph.id);
+      const shown = scope.filtersOf(graph.id);
       const sequence = render.isSequence(graph);
       const check = (label, on, change) => el('label', { class: 'arcviz-filter' }, [
         el('input', { type: 'checkbox', checked: on, onchange: (event) => change(event.currentTarget.checked) }),
         el('span', { text: label }),
       ]);
-      const apply = () => { state.views.delete(scope.key(graph.id) + filterSignature(graph.id)); redraw(); };
-      const kinds = kindsIn(graph);
+      const row = (label, control, className) => el('div', { class: `arcviz-filter-row ${className || ''}` }, [el('span', { class: 'arcviz-filter-name', text: label }), control]);
+      const kinds = kindFilters.kindsOf(scope.shape(graph));
       if (!sequence) {
         filterList.appendChild(el('p', { class: 'arcviz-filter-title', text: 'Show' }));
-        filterList.appendChild(check('Ports', !filters.ports, (on) => { filters.ports = !on; canvas.classList.toggle('hide-ports', filters.ports); }));
-        filterList.appendChild(check('Labels of lines', !filters.labels, (on) => { filters.labels = !on; canvas.classList.toggle('hide-labels', filters.labels); }));
+        filterList.appendChild(check('Ports', !shows.ports, (on) => { shows.ports = !on; canvas.classList.toggle('hide-ports', shows.ports); }));
+        filterList.appendChild(check('Labels of lines', !shows.labels, (on) => { shows.labels = !on; canvas.classList.toggle('hide-labels', shows.labels); }));
       }
-      if (kinds.nodes.length > 0) filterList.appendChild(el('p', { class: 'arcviz-filter-title', text: 'Boxes' }));
-      for (const kind of kinds.nodes) {
-        if (kind === 'lifeline' || kind === 'initial_state' || kind === 'junction' || kind === 'region' || kind === 'pseudo_state') continue;
-        filterList.appendChild(check(render.nodeStyle(kind).label, !filters.nodes.has(kind), (on) => { if (on) filters.nodes.delete(kind); else filters.nodes.add(kind); apply(); }));
+      for (const level of kinds.levels) {
+        const keys = level.boxes.map((box) => box.key);
+        const modes = new Set(keys.map((key) => kindFilters.modeOf(shown, key)));
+        const whole = modes.size === 1 ? [...modes][0] : null; // null: the kinds of the level differ
+        const name = level.level ? `${level.name} level` : 'Boxes of no level';
+        filterList.appendChild(row(name, modeSwitch(`all of the ${name}`, whole, (mode) => setShown(keys, mode)), 'is-level'));
+        for (const box of level.boxes) {
+          const label = render.nodeStyle(box.kind).label;
+          filterList.appendChild(row(label, modeSwitch(`${label} (${name})`, kindFilters.modeOf(shown, box.key), (mode) => setShown([box.key], mode)), 'is-kind'));
+        }
       }
-      if (kinds.edges.length > 0) filterList.appendChild(el('p', { class: 'arcviz-filter-title', text: 'Lines' }));
-      for (const kind of kinds.edges) {
-        filterList.appendChild(check(render.edgeStyle(kind).label, !filters.edges.has(kind), (on) => { if (on) filters.edges.delete(kind); else filters.edges.add(kind); apply(); }));
+      if (kinds.lines.length > 0) filterList.appendChild(el('p', { class: 'arcviz-filter-title', text: 'Lines' }));
+      for (const kind of kinds.lines) {
+        const label = render.edgeStyle(kind).label;
+        filterList.appendChild(row(label, modeSwitch(`${label} lines`, kindFilters.modeOf(shown, kind, true), (mode) => setShown([kind], mode, true)), 'is-kind'));
       }
-      const active = filters.nodes.size + filters.edges.size + (filters.ports ? 1 : 0) + (filters.labels ? 1 : 0);
+      const active = shown.greyed.size + shown.hidden.size + shown.greyedLines.size + shown.hiddenLines.size + (shows.ports ? 1 : 0) + (shows.labels ? 1 : 0);
       filterMenu.setBadge(active > 0 ? active : '');
-      canvas.classList.toggle('hide-ports', filters.ports);
-      canvas.classList.toggle('hide-labels', filters.labels);
+      canvas.classList.toggle('hide-ports', shows.ports);
+      canvas.classList.toggle('hide-labels', shows.labels);
+    }
+
+    // A click on an element (a right-click in an editor, where a click
+    // grabs it) also offers to grey out or hide its kind, beside it.
+    let quickMenu = null;
+    function closeQuickMenu() {
+      if (quickMenu) quickMenu.remove();
+      quickMenu = null;
+    }
+    async function offerQuickMenu(target) {
+      closeQuickMenu();
+      const item = target && target.closest ? target.closest('.av-edge, .av-node') : null;
+      const view = item ? await activeView() : null;
+      if (!item || !view) return;
+      const isLine = item.classList.contains('av-edge');
+      const entry = isLine ? view.index.edges.get(item.dataset.id) : view.index.nodes.get(item.dataset.id);
+      if (!entry || !entry.arc && !(entry.node && entry.node.arc)) return;
+      const arc = isLine ? entry.arc : entry.node.arc;
+      if (!isLine && !kindFilters.kindsOf({ children: [{ arc }] }).levels.length) return; // a mark of the notation
+      const key = isLine ? arc.kind : kindFilters.boxKey(arc);
+      const level = !isLine && arc.layer ? (kindFilters.LEVELS.find(([code]) => code === arc.layer) || [])[1] : null;
+      const kindName = (isLine ? render.edgeStyle(arc.kind) : render.nodeStyle(arc.kind)).label + (level ? ` (${level})` : '');
+      const mode = kindFilters.modeOf(scope.filtersOf(state.active), key, isLine);
+      const action = (text, next) => el('button', { type: 'button', role: 'menuitem', class: 'arcviz-kind-menu-item', text, onclick: () => { closeQuickMenu(); setShown([key], next, isLine); } });
+      quickMenu = el('div', { class: 'arcviz-kind-menu', role: 'menu', 'aria-label': `Filter ${kindName}` }, [
+        ...(mode !== 'greyed' ? [action(`Grey out ${kindName}`, 'greyed')] : []),
+        action(`Hide ${kindName}`, 'hidden'),
+        ...(mode === 'greyed' ? [action(`Show ${kindName}`, 'shown')] : []),
+      ]);
+      for (const type of ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'click', 'dblclick', 'wheel', 'contextmenu']) quickMenu.addEventListener(type, (event) => event.stopPropagation());
+      quickMenu.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') { event.stopPropagation(); closeQuickMenu(); stage.focus(); }
+      });
+      const box = item.getBoundingClientRect();
+      const frame = stage.getBoundingClientRect();
+      stage.appendChild(quickMenu);
+      const left = Math.min(Math.max(box.right - frame.left + 6, 4), Math.max(frame.width - quickMenu.offsetWidth - 4, 4));
+      const top = Math.min(Math.max(box.top - frame.top, 4), Math.max(frame.height - quickMenu.offsetHeight - 4, 4));
+      quickMenu.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
     }
 
     function layout(graph, shown) {
@@ -639,7 +691,7 @@
       if (state.views.has(key) && viewSigs.get(key) === sig) return state.views.get(key);
       if (!state.layouts.has(key)) {
         // Scenarios are drawn as declared; everything else goes through ELK.
-        const copy = applyFilters(JSON.parse(JSON.stringify(scope.shape(graph, shown))), filtersOf(graph.id));
+        const copy = kindFilters.hide(JSON.parse(JSON.stringify(scope.shape(graph, shown))), scope.filtersOf(graph.id));
         state.layouts.set(key, render.isSequence(graph) ? Promise.resolve(copy) : render.layOut(new deps.ELK(), copy));
       }
       const pending = state.layouts.get(key).then((laidOut) => {
@@ -806,7 +858,7 @@
       if (!shown || !automatic) return;
       try {
         const auto = await automatic;
-        const copy = applyFilters(JSON.parse(JSON.stringify(scope.shape(graph))), filtersOf(view));
+        const copy = kindFilters.hide(JSON.parse(JSON.stringify(scope.shape(graph))), scope.filtersOf(view));
         const tidy = await render.layOut(new deps.ELK(), tidyKit.seeded(copy, shown.graph));
         if (state.active !== view) return;
         const before = tidyKit.measure(shown.graph);
@@ -1025,6 +1077,7 @@
       try {
         const view = await layout(graph);
         if (state.turn !== turn) return;
+        closeQuickMenu();
         canvas.innerHTML = view.svg; // escaped by ArcVizRender
         if (layerStore) layersKit.decorate(canvas, layerStore, graph.id); // zorder hook
         fit();
@@ -1032,6 +1085,7 @@
         drawChains(graph);
         drawCrumbs(graph);
         drawFilterMenu(graph);
+        markGreyed(view);
         drawLegend(view);
         drawNotes(graph);
         drawPicker(view);
@@ -1060,7 +1114,11 @@
       canvas,
       onZoom: showZoom,
       viewSize: activeView,
-      onPick: (element) => select(element),
+      onPick: (element) => {
+        select(element);
+        if (edit) closeQuickMenu();
+        else offerQuickMenu(element);
+      },
       onOpen: (element) => {
         const node = nodeUnder(element);
         if (!node) return;
@@ -1071,6 +1129,7 @@
       onKey: (event) => {
         const step = { ArrowLeft: [-NUDGE, 0], ArrowRight: [NUDGE, 0], ArrowUp: [0, -NUDGE], ArrowDown: [0, NUDGE] }[event.key];
         if (event.key === 'Escape' && layersApi && layersApi.enteredGroup()) layersApi.exit(); // zorder hook
+        else if (event.key === 'Escape' && quickMenu) closeQuickMenu();
         else if (event.key === 'Escape') select(null);
         else if (event.key === 'Enter' && state.selected && canFold(state.selected)) toggleFold(state.selected);
         else if (state.arranging && event.shiftKey && step && state.selected && carried(state.selected).length > 0) moveBy(state.selected, step[0], step[1]);
@@ -1088,6 +1147,12 @@
       nameOf: endName,
     });
     const fit = sheet.fit;
+    stage.addEventListener('contextmenu', (event) => {
+      const item = event.target && event.target.closest ? event.target.closest('.av-edge, .av-node') : null;
+      if (!item) return;
+      event.preventDefault();
+      select(item).then(() => offerQuickMenu(item));
+    });
     const editor = edit ? deps.edit.attach({ stage, canvas, sheet, hooks: editingHooks, options: edit, connects: Boolean(onConnect), view: () => state.active, select, carried, scope, replace, announce, drop: onDrop ? (from, to) => onDrop({ view: state.active, from, to }) : null }) : null;
     // zorder hook: the Arrange commands (arcviz-layers.js) on this viewer, and what the host's API gains.
     const layersApi = layerStore ? (() => {

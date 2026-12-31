@@ -18,6 +18,75 @@
 
   const LAYOUT_VERSION = '1';
 
+  // --- filters: what kinds of boxes and lines a view greys out or hides ---
+  // A kind of box is told apart by its level (a system function is not a
+  // logical one): its key is `LEVEL/kind`, or the kind alone for a box of no
+  // level. A kind of line is its kind alone.
+  const LEVELS = [['OA', 'Operational'], ['SA', 'System'], ['LA', 'Logical'], ['PA', 'Physical'], ['EPBS', 'EPBS'], ['Data', 'Data'], ['Transverse', 'Transverse'], ['', 'No level']];
+  const MODES = ['shown', 'greyed', 'hidden'];
+  const KEY = /^(?:[A-Za-z]{1,16}\/)?[a-z_]{1,64}$/;
+  // Marks of a notation, not kinds a reader thinks of filtering.
+  const NOT_FILTERED = new Set(['lifeline', 'initial_state', 'junction', 'region', 'pseudo_state']);
+  const filters = {
+    LEVELS,
+    MODES,
+    boxKey: (arc) => ((arc || {}).layer ? `${arc.layer}/${arc.kind}` : (arc || {}).kind),
+    /** The kinds of boxes a graph draws, level by level in the order of the levels, and its kinds of lines. */
+    kindsOf(graph) {
+      const boxes = new Map();
+      const lines = new Set();
+      const walk = (holder) => {
+        for (const child of holder.children || []) {
+          const arc = child.arc || {};
+          if (arc.kind && !NOT_FILTERED.has(arc.kind)) {
+            const key = filters.boxKey(arc);
+            if (!boxes.has(key)) boxes.set(key, { key, kind: arc.kind, level: LEVELS.some(([code]) => code === arc.layer) ? arc.layer : '' });
+          }
+          walk(child);
+        }
+        for (const edge of holder.edges || []) if ((edge.arc || {}).kind) lines.add(edge.arc.kind);
+      };
+      walk(graph);
+      const levels = LEVELS.map(([level, name]) => ({ level, name, boxes: [...boxes.values()].filter((box) => box.level === level) }))
+        .filter((level) => level.boxes.length > 0);
+      return { levels, lines: [...lines] };
+    },
+    /** How a kind is shown: 'shown', 'greyed' or 'hidden'. */
+    modeOf(shown, key, isLine) {
+      if ((isLine ? shown.hiddenLines : shown.hidden).has(key)) return 'hidden';
+      return (isLine ? shown.greyedLines : shown.greyed).has(key) ? 'greyed' : 'shown';
+    },
+    /** The graph without its hidden kinds, what they hold and the lines that touched them (the graph given is changed). */
+    hide(graph, shown) {
+      if (shown.hidden.size === 0 && shown.hiddenLines.size === 0) return graph;
+      const gone = new Set();
+      const collect = (node) => {
+        gone.add(node.id);
+        for (const port of node.ports || []) gone.add(port.id);
+        (node.children || []).forEach(collect);
+      };
+      const prune = (node) => {
+        node.children = (node.children || []).filter((child) => {
+          const out = shown.hidden.has(filters.boxKey(child.arc));
+          if (out) collect(child);
+          return !out;
+        });
+        node.children.forEach(prune);
+      };
+      prune(graph);
+      const touches = (edge) => [...(edge.sources || []), ...(edge.targets || [])].some((end) => gone.has(end))
+        || gone.has((edge.arc || {}).source_node) || gone.has((edge.arc || {}).target_node);
+      const sweep = (holder) => {
+        if (holder.edges) holder.edges = holder.edges.filter((edge) => !shown.hiddenLines.has((edge.arc || {}).kind) && !touches(edge));
+        (holder.children || []).forEach(sweep);
+      };
+      sweep(graph);
+      return graph;
+    },
+  };
+  const FILTER_FIELDS = [['greyed', 'greyed'], ['hidden', 'hidden'], ['greyedLines', 'greyed_lines'], ['hiddenLines', 'hidden_lines']];
+  const noFilters = () => ({ greyed: new Set(), hidden: new Set(), greyedLines: new Set(), hiddenLines: new Set() });
+
   /**
    * @param {object} deps
    * @param {Array<object>} deps.graphs      layout graphs of every view
@@ -35,6 +104,14 @@
     const byId = new Map(graphs.map((graph) => [graph.id, graph]));
     const containers = new Map(graphs.map((graph) => [graph.id, new Set(collapse.containersOf(graph))]));
     const scopes = new Map(); // graph id -> { folded: Set, focus: ?string }
+    const shownAs = new Map(); // graph id -> the kinds it greys out or hides (filters)
+    // What each view could filter: a kind it does not draw is not kept.
+    const drawnKinds = new Map(graphs.map((graph) => {
+      const kinds = filters.kindsOf(graph);
+      return [graph.id, { boxes: new Set(kinds.levels.flatMap((level) => level.boxes.map((box) => box.key))), lines: new Set(kinds.lines) }];
+    }));
+    const filtersIn = (id) => shownAs.get(id) || noFilters();
+    const anyFilter = (shown) => FILTER_FIELDS.some(([field]) => shown[field].size > 0);
     // Layout key -> { node id: { dx, dy } }: a placement belongs to one
     // layout, so each fold or open container has its own.
     const places = new Map();
@@ -118,9 +195,14 @@
     /** The arrangement in the form of the layout file. */
     function toFile() {
       const views = {};
-      for (const id of [...scopes.keys()].sort()) {
-        const scope = scopes.get(id);
-        if (scope.folded.size > 0 || scope.focus) views[id] = { folded: [...scope.folded].sort(), open: scope.focus };
+      for (const id of [...new Set([...scopes.keys(), ...shownAs.keys()])].sort()) {
+        const scope = of(id);
+        const shown = filtersIn(id);
+        if (scope.folded.size === 0 && !scope.focus && !anyFilter(shown)) continue;
+        views[id] = { folded: [...scope.folded].sort(), open: scope.focus };
+        if (anyFilter(shown)) {
+          views[id].filters = Object.fromEntries(FILTER_FIELDS.filter(([field]) => shown[field].size > 0).map(([field, name]) => [name, [...shown[field]].sort()]));
+        }
       }
       const keys = [...new Set([...places.keys(), ...routes.keys(), ...styles.keys(), ...labels.keys(), ...ports.keys(), ...order.keys()])].sort();
       const arrangements = keys.map((key) => {
@@ -158,6 +240,7 @@
     /** Replace the arrangement by what a layout says, piece by valid piece. */
     function load(file) {
       scopes.clear();
+      shownAs.clear();
       places.clear();
       routes.clear();
       styles.clear();
@@ -174,6 +257,17 @@
         const folded = containersIn(id, entry.folded);
         const focus = isContainer(id, entry.open) ? entry.open : null;
         if (folded.length > 0 || focus) scopes.set(id, { folded: new Set(folded), focus });
+        // Only kinds the view draws, each in one state: hidden wins over greyed.
+        const written = own(entry, 'filters');
+        const shown = noFilters();
+        for (const [field, name] of FILTER_FIELDS) {
+          const list = own(written, name);
+          const drawn = drawnKinds.get(id)[field.endsWith('Lines') ? 'lines' : 'boxes'];
+          for (const key of Array.isArray(list) ? list : []) if (typeof key === 'string' && KEY.test(key) && drawn.has(key)) shown[field].add(key);
+        }
+        for (const key of shown.hidden) shown.greyed.delete(key);
+        for (const key of shown.hiddenLines) shown.greyedLines.delete(key);
+        if (anyFilter(shown)) shownAs.set(id, shown);
       }
       const arrangements = own(file, 'arrangements');
       for (const entry of Array.isArray(arrangements) ? arrangements : []) {
@@ -252,6 +346,32 @@
         remember();
       },
       foldedOf: (id) => of(id).folded,
+      /** The kinds a view greys out or hides: { greyed, hidden, greyedLines, hiddenLines } (copies). */
+      filtersOf(id) {
+        const shown = filtersIn(id);
+        return Object.fromEntries(FILTER_FIELDS.map(([field]) => [field, new Set(shown[field])]));
+      },
+      /** Show, grey out or hide kinds of boxes (`LEVEL/kind`) or, with `lines`, kinds of lines. */
+      setShown(id, keys, mode, lines = false) {
+        if (!byId.has(id) || !MODES.includes(mode)) return;
+        const shown = this.filtersOf(id);
+        const [greyed, hidden] = lines ? [shown.greyedLines, shown.hiddenLines] : [shown.greyed, shown.hidden];
+        for (const key of keys) {
+          if (typeof key !== 'string' || !KEY.test(key) || !drawnKinds.get(id)[lines ? 'lines' : 'boxes'].has(key)) continue;
+          greyed.delete(key);
+          hidden.delete(key);
+          if (mode === 'greyed') greyed.add(key);
+          if (mode === 'hidden') hidden.add(key);
+        }
+        if (anyFilter(shown)) shownAs.set(id, shown);
+        else shownAs.delete(id);
+        remember();
+      },
+      /** What tells one drawing of the view from another: only hiding changes the layout. */
+      filterSignature(id) {
+        const shown = filtersIn(id);
+        return `|h:${[...shown.hidden].sort().join(',')}|hl:${[...shown.hiddenLines].sort().join(',')}`;
+      },
       focusOf: (id) => of(id).focus,
       /** Identifies a layout: a view, what is folded in it and what is open. */
       key: (id, scope = of(id)) => keyOf(id, scope),
@@ -405,5 +525,5 @@
     };
   }
 
-  return { create };
+  return { create, filters };
 });

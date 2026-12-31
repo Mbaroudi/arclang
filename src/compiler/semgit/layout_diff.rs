@@ -12,6 +12,9 @@ pub type EntryPath = Vec<String>;
 const SEP: &str = "\u{1}";
 
 /// Every entry of a layout file with its value.
+/// The lists of kinds a view greys out or hides (`views.<id>.filters`).
+const FILTER_LISTS: [&str; 4] = ["greyed", "hidden", "greyed_lines", "hidden_lines"];
+
 pub fn entries(layout: Option<&Value>) -> BTreeMap<EntryPath, Value> {
     let mut out = BTreeMap::new();
     let Some(Value::Object(root)) = layout else { return out };
@@ -28,6 +31,9 @@ pub fn entries(layout: Option<&Value>) -> BTreeMap<EntryPath, Value> {
             out.insert(path(&["views", id, "present"]), json!(true));
             out.insert(path(&["views", id, "open"]), view.get("open").cloned().unwrap_or(Value::Null));
             set(&mut out, &["views", id, "folded"], view.get("folded"));
+            for list in FILTER_LISTS {
+                set(&mut out, &["views", id, "filters", list], view.get("filters").and_then(|filters| filters.get(list)));
+            }
         }
     }
     for arrangement in root.get("arrangements").and_then(Value::as_array).into_iter().flatten() {
@@ -91,6 +97,13 @@ pub fn build(entries: &BTreeMap<EntryPath, Value>) -> Value {
             ["views", id, "folded", item] => {
                 if let Value::Object(view) = views.entry(id.to_string()).or_insert_with(|| json!({"folded": [], "open": null})) {
                     push(view, "folded", item);
+                }
+            }
+            ["views", id, "filters", list, item] => {
+                if let Value::Object(view) = views.entry(id.to_string()).or_insert_with(|| json!({"folded": [], "open": null})) {
+                    if let Value::Object(filters) = view.entry("filters").or_insert_with(|| json!({})) {
+                        push(filters, list, item);
+                    }
                 }
             }
             ["arr", key, rest @ ..] => {
@@ -163,6 +176,7 @@ fn describe(path: &EntryPath) -> Option<(String, String, String)> {
         ["views", id, "present"] => ("view".into(), id.to_string(), String::new()),
         ["views", id, "open"] => ("view".into(), id.to_string(), "open container".into()),
         ["views", id, "folded", item] => ("folded".into(), id.to_string(), item.to_string()),
+        ["views", id, "filters", list, item] => (format!("filter {list}"), id.to_string(), item.to_string()),
         ["arr", _, "present"] => return None,
         ["arr", key, "folded", item] => ("folded".into(), key.replace(SEP, "/").trim_end_matches('/').to_string(), item.to_string()),
         ["arr", key, map, id] => (map.to_string(), key.replace(SEP, "/").trim_end_matches('/').to_string(), id.to_string()),
