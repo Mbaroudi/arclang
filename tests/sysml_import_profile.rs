@@ -149,3 +149,26 @@ fn a_marker_hidden_by_a_name_of_the_model_is_written_qualified_and_read_back() {
     assert!(source[level..].contains("component \"A\""), "{source}");
     assert!(source.contains("class \"Class\""), "{source}");
 }
+
+// A level comes back with the name and the id of its package, not the
+// default title of its kind.
+#[test]
+fn a_level_keeps_its_name_and_id() {
+    let model = "model \"Mini\" {}\nlogical_architecture \"Logic\" {\n    id: \"LA-1\"\n    component \"A\" { id: \"LC-A\" }\n}\nphysical_architecture \"Hardware\" {\n    node \"N\" { id: \"PN-1\" }\n}\n";
+    let result = Compiler::new(CompilerConfig::default()).compile_string(model).expect("compiles");
+    let source = imported(&sysmlv2_generator::generate_sysmlv2(&result.semantic_model, &result.ast));
+    assert!(source.contains("logical_architecture \"Logic\" {\n    id: \"LA-1\""), "{source}");
+    assert!(source.contains("physical_architecture \"Hardware\" {"), "{source}");
+    assert!(!source.contains("Logical Architecture") && !source.contains("Physical Architecture"), "{source}");
+}
+
+// #305: the other markers (`Node`, `Link`) are qualified the same way.
+#[test]
+fn nodes_and_links_named_like_their_marker_are_marked_qualified() {
+    let model = "model \"Mini\" {}\nphysical_architecture \"Physical\" {\n    node \"Node\" { id: \"PN-1\" }\n    node \"Other\" { id: \"PN-2\" }\n    physical_link \"Link\" { id: \"PL-1\" from: \"PN-1\" to: \"PN-2\" }\n}\n";
+    let result = Compiler::new(CompilerConfig::default()).compile_string(model).expect("compiles");
+    let text = sysmlv2_generator::generate_sysmlv2(&result.semantic_model, &result.ast);
+    assert!(text.contains("#ArcadiaProfile::Node part <'PN-1'> Node;") && text.contains("#ArcadiaProfile::Link connection"), "{text}");
+    let source = imported(&text);
+    assert!(source.contains("node \"Node\"") && source.contains("node \"Other\""), "{source}");
+}

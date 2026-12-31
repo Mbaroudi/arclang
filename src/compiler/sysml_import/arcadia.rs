@@ -1488,7 +1488,16 @@ impl<'g> Mapper<'g> {
             Level::Pa => ("physical_architecture", "Physical Architecture"),
             Level::Epbs => ("epbs", "EPBS"),
         };
-        self.line(0, &format!("{keyword} {} {{", string_literal(title)));
+        // The level keeps the name and id of its package (`#LA package <'LA-1'> Logic`).
+        let package = self
+            .graph
+            .of_kinds(&["Package", "LibraryPackage"])
+            .find(|e| !self.is_library(e) && e.metadata.iter().any(|m| Level::of_name(m) == Some(level)));
+        let name = package.and_then(|p| p.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| title.to_string());
+        self.line(0, &format!("{keyword} {} {{", string_literal(&name)));
+        if let Some(id) = package.and_then(|p| p.short_name.clone()).filter(|id| !id.is_empty() && *id != name) {
+            self.line(1, &format!("id: {}", string_literal(&id)));
+        }
         match level {
             Level::Oa => {
                 for part in &parts {
