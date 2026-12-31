@@ -176,11 +176,11 @@ pub(super) fn write(context: &Context, model: &Model, level: &str) -> Vec<El> {
             el.push(El::new("ownedAttributes", kind, &derived(&format!("{id}:attribute:{key}"))).attr("definition", &format!("#{definition}")).attr("value", &value));
         }
         // A requirement refining another owns the relation.
-        for trace in model.traces.iter().filter(|t| t.trace_type == "refines") {
+        for trace in model.traces.iter().filter(|t| BETWEEN_REQUIREMENTS.contains(&t.trace_type.as_str())) {
             let (Some(from), Some(to)) = (context.resolve(&trace.from), context.resolve(&trace.to)) else { continue };
             if from == id && context.requirements.contains(to) {
                 let relation_type = relation_name(trace).map(|r| format!("#{}", relation_type_id(level, &r)));
-                el.push(El::new("ownedRelations", "Requirements:InternalRelation", &derived(&format!("{from}->{to}:refines"))).opt("relationType", relation_type.as_deref()).attr("source", &format!("#{from}")).attr("target", &format!("#{to}")));
+                el.push(El::new("ownedRelations", "Requirements:InternalRelation", &derived(&format!("{from}->{to}:{}", trace.trace_type))).opt("relationType", relation_type.as_deref()).attr("source", &format!("#{from}")).attr("target", &format!("#{to}")));
             }
         }
         module.push(el);
@@ -193,9 +193,19 @@ pub(super) fn write(context: &Context, model: &Model, level: &str) -> Vec<El> {
 fn relation_name(trace: &crate::compiler::ast::Trace) -> Option<String> {
     match text(&trace.attributes, "relation") {
         Some(relation) => Some(relation.to_string()),
-        None if trace.trace_type == "satisfies" || trace.trace_type == "refines" => Some(trace.trace_type.clone()),
+        None if is_requirement_kind(&trace.trace_type) => Some(trace.trace_type.clone()),
         None => None,
     }
+}
+
+/// Trace kinds from an element of the model to a requirement: a Capella
+/// requirement relation typed by the kind (`satisfies`, `elicits`...).
+pub(super) const TO_REQUIREMENT: [&str; 4] = ["satisfies", "implements", "elicits", "validates"];
+/// Trace kinds between two requirements: an internal relation of the module.
+pub(super) const BETWEEN_REQUIREMENTS: [&str; 2] = ["refines", "derives"];
+
+pub(super) fn is_requirement_kind(kind: &str) -> bool {
+    TO_REQUIREMENT.contains(&kind) || BETWEEN_REQUIREMENTS.contains(&kind)
 }
 
 /// The id of a relation type, by name.
@@ -205,7 +215,7 @@ fn relation_type_id(level: &str, name: &str) -> String {
 
 /// Outgoing relations of the elements satisfying a requirement.
 pub(super) fn relations(context: &mut Context, engineering: &mut El, model: &Model, level: &str) {
-    for trace in model.traces.iter().filter(|t| t.trace_type == "satisfies" || t.trace_type == "refines") {
+    for trace in model.traces.iter().filter(|t| TO_REQUIREMENT.contains(&t.trace_type.as_str())) {
         let (Some(from), Some(to)) = (context.resolve(&trace.from).map(str::to_string), context.resolve(&trace.to).map(str::to_string)) else { continue };
         let (element, requirement) = match (context.requirements.contains(&from), context.requirements.contains(&to)) {
             (false, true) => (from, to),
@@ -216,7 +226,8 @@ pub(super) fn relations(context: &mut Context, engineering: &mut El, model: &Mod
         let relation_type = relation_name(trace).map(|r| format!("#{}", relation_type_id(level, &r)));
         if let Some(owner) = engineering.find_mut(&element) {
             owner.push(
-                El::new("ownedExtensions", "CapellaRequirements:CapellaOutgoingRelation", &derived(&format!("{element}->{requirement}:relation")))
+                // `satisfies` keeps the id it always had; another kind between the same two gets its own.
+                El::new("ownedExtensions", "CapellaRequirements:CapellaOutgoingRelation", &derived(&if trace.trace_type == "satisfies" { format!("{element}->{requirement}:relation") } else { format!("{element}->{requirement}:relation:{}", trace.trace_type) }))
                     .opt("relationType", relation_type.as_deref())
                     .attr("source", &format!("#{element}"))
                     .attr("target", &format!("#{requirement}")),
