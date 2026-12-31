@@ -64,6 +64,50 @@ pub fn added_root_system(system_analysis_id: &str) -> String {
     context::derived(&format!("{system_analysis_id}:system"))
 }
 
+/// The id of the root the export adds to a logical architecture whose
+/// top-level components (not actors) are several: Capella wants one root
+/// (DWF_DC_38). The import writes its components back at the top.
+pub fn added_root_logical(logical_architecture_id: &str) -> String {
+    context::derived(&format!("{logical_architecture_id}:system"))
+}
+
+/// The id of the root the export adds to a physical architecture the model
+/// does not declare: the import leaves it out.
+pub fn added_root_physical(physical_architecture_id: &str) -> String {
+    context::derived(&format!("{physical_architecture_id}:system"))
+}
+
+/// The component package of a level the model does not declare, as in
+/// Capella's own project skeleton: its root component and the part of it.
+/// Without one, Capella's rule DWF_DC_38 fails on the level.
+pub(super) fn skeleton_components(level_id: &str, (pkg_tag, pkg_kind): (&str, &str), (tag, kind): (&str, &str), root_id: &str, name: &str) -> El {
+    El::new(pkg_tag, pkg_kind, &context::derived(&format!("{level_id}:components")))
+        .attr("name", "Structure")
+        .with(El::new(tag, kind, root_id).attr("name", name))
+        .with(El::new("ownedParts", "cs:Part", &context::derived(&format!("{root_id}:part"))).attr("name", name).attr("abstractType", &format!("#{root_id}")))
+}
+
+/// The root component of a written level: the first one of its component
+/// package that is not an actor.
+fn root_component(level: &El, (pkg_tag, tag): (&str, &str)) -> Option<String> {
+    let pkg = level.children().iter().find(|c| c.tag() == pkg_tag)?;
+    pkg.children().iter().find(|c| c.tag() == tag && c.get("actor") != Some("true")).map(|c| c.id().to_string())
+}
+
+/// The id of the capability the export adds to a level that has none, to
+/// hold the scenarios of its elements (a scenario lives in a capability):
+/// the import leaves it out.
+pub fn added_scenario_holder(level_id: &str) -> String {
+    context::derived(&format!("{level_id}:scenario-holder"))
+}
+
+/// The id of the root configuration item the export adds to an EPBS that
+/// declares none, as Capella's own project skeleton does (DWF_DC_38): the
+/// import leaves it out.
+pub fn added_root_epbs(epbs_id: &str) -> String {
+    context::derived(&format!("{epbs_id}:system"))
+}
+
 pub fn export(model: &Model, file_stem: &str) -> Exported {
     let safe = safe_ids::model_with_safe_ids(model);
     let model = safe.as_ref().map(|(model, _)| model).unwrap_or(model);
@@ -186,7 +230,7 @@ pub fn export(model: &Model, file_stem: &str) -> Exported {
     }
     let epbs_el = match model.epbs.first() {
         Some(e) => epbs::write(&context, e, &project_id),
-        None => El::new("ownedArchitectures", "epbs:EPBSArchitecture", &derived(&format!("{project_id}:epbs"))).attr("name", "EPBS Architecture"),
+        None => epbs::empty(&project_id, root_component(&pa_el, ("ownedPhysicalComponentPkg", "ownedPhysicalComponents")).as_deref()),
     };
     // A level realizes the one above it when both are there.
     let kept = |level: &str| match model.attributes.get("capella_levels") {
@@ -250,7 +294,7 @@ pub fn export(model: &Model, file_stem: &str) -> Exported {
         let (owner, name) = scenarios::owner(&context, &engineering, scenario);
         // A scenario owned by a level belongs to the level's first capability;
         // the EPBS has none ArcLang declares: the one its name prefix names is made.
-        let owner = owner.map(|o| level_capability(&engineering, &o).or_else(|| epbs_realization(&mut engineering, &o, &scenario.name)).unwrap_or(o));
+        let owner = owner.map(|o| level_capability(&engineering, &o).or_else(|| epbs_realization(&mut engineering, &o, &scenario.name)).or_else(|| scenario_holder(&mut engineering, &o)).unwrap_or(o));
         let name = own_name(&engineering, owner.as_deref(), name);
         let Some(el) = scenarios::scenario(&mut context, &engineering, scenario, name) else { continue };
         match owner.and_then(|o| engineering.find_mut(&o)) {
@@ -349,7 +393,9 @@ fn level_component(engineering: &El, id: &str) -> Option<String> {
 /// component package of the first level that has one (the system
 /// analysis's structure first), as Capella keeps a machine there.
 fn unowned_machine(engineering: &El, index: &diagrams::Index, functions: &[String], first_system_component: Option<&str>, levels: &[&str]) -> Option<(String, &'static str)> {
-    let is_component = |id: &str| index.kind.get(id).is_some_and(|k| k.ends_with("Component") && !k.ends_with("Pkg"));
+    // A root the export adds is nothing of the model: it owns no machine.
+    let added: Vec<String> = levels.iter().flat_map(|l| [added_root_system(l), added_root_logical(l), added_root_physical(l)]).collect();
+    let is_component = |id: &str| index.kind.get(id).is_some_and(|k| k.ends_with("Component") && !k.ends_with("Pkg")) && !added.iter().any(|a| a == id);
     let mut performers: Vec<&str> = Vec::new();
     for performer in functions.iter().filter_map(|f| index.performer.get(f).map(String::as_str)) {
         if !performers.contains(&performer) {
@@ -413,6 +459,31 @@ fn epbs_realization(engineering: &mut El, level: &str, scenario: &str) -> Option
         if let Some(pkg) = level_el.find_mut(&pkg_id) {
             pkg.push(El::new("ownedCapabilityRealizations", "la:CapabilityRealization", &id).attr("name", name));
         }
+    }
+    Some(id)
+}
+
+/// In a level without capability, the capability holding the scenarios of
+/// its elements, made when missing, of the kind of the level.
+fn scenario_holder(engineering: &mut El, level: &str) -> Option<String> {
+    let level_el = engineering.find_mut(level)?;
+    let kind = level_el.kind().to_string();
+    let (pkg_kind, pkg_name, tag, holder_kind, name) = if kind.ends_with(":OperationalAnalysis") {
+        ("oa:OperationalCapabilityPkg", "Operational Capabilities", "ownedOperationalCapabilities", "oa:OperationalCapability", "Operational Capability")
+    } else if kind.ends_with(":SystemAnalysis") {
+        ("ctx:CapabilityPkg", "Capabilities", "ownedCapabilities", "ctx:Capability", "Capability")
+    } else if kind.ends_with(":LogicalArchitecture") || kind.ends_with(":PhysicalArchitecture") {
+        ("la:CapabilityRealizationPkg", "Capabilities", "ownedCapabilityRealizations", "la:CapabilityRealization", "Capability Realization")
+    } else {
+        return None;
+    };
+    let id = added_scenario_holder(level);
+    if level_el.find(&id).is_none() {
+        let pkg_id = derived(&format!("{level}:capabilities"));
+        if level_el.find(&pkg_id).is_none() {
+            level_el.push(El::new("ownedAbstractCapabilityPkg", pkg_kind, &pkg_id).attr("name", pkg_name));
+        }
+        level_el.find_mut(&pkg_id)?.push(El::new(tag, holder_kind, &id).attr("name", name));
     }
     Some(id)
 }

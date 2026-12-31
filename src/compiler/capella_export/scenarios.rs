@@ -97,6 +97,24 @@ pub(super) fn scenario(context: &mut Context, engineering: &El, s: &Scenario, na
         return None;
     }
     let all_roles = roles.iter().map(|r| format!("#{}", r.id())).collect::<Vec<_>>().join(" ");
+    // A scenario of no kind is of the kind its lifelines give (Capella's
+    // DWF_DS_10): an interaction in the operational analysis, functional
+    // between functions, an exchange scenario between components.
+    // A scenario read from Capella keeps its kind and its messages as written.
+    let authored = !s.attributes.contains_key("kind");
+    if authored {
+        let targets: Vec<String> = s.participants.iter().filter_map(|p| context.resolve(&p.id).or_else(|| context.resolve(&p.name)).map(str::to_string)).collect();
+        let operational = targets.iter().any(|t| engineering.find(t).is_some_and(|e| e.kind().contains(".oa:")));
+        let kind = if operational {
+            "INTERACTION"
+        } else if !targets.is_empty() && targets.iter().all(|t| context.functions.contains(t)) {
+            "FUNCTIONAL"
+        } else {
+            "DATA_FLOW"
+        };
+        el.set("kind", kind);
+    }
+    let exchanges = exchanges_by_ends(engineering);
     let resolved: std::collections::HashMap<String, String> = s
         .participants
         .iter()
@@ -117,6 +135,14 @@ pub(super) fn scenario(context: &mut Context, engineering: &El, s: &Scenario, na
             InvariantKind::State => context.resolve(&inv.name),
         };
         let (Some(lifeline), Some(related)) = (role(&inv.lifeline), related.map(str::to_string)) else { continue };
+        // Capella wants the state of a lifeline in a machine of its component (DWF_DS_21).
+        let component = resolved.get(&inv.lifeline).and_then(|target| engineering.find(target));
+        if inv.kind == InvariantKind::State && component.is_some_and(|c| c.kind().contains("Component") && c.find(&related).is_none()) {
+            context.note(format!(
+                "state '{}' on '{}' in scenario '{}' belongs to a machine that '{}' does not own, and Capella requires it to (DWF_DS_21); give the machine `owner: \"{}\"`",
+                inv.name, inv.lifeline, s.name, inv.lifeline, inv.lifeline
+            ));
+        }
         let iid = if inv.id.is_empty() { derived(&format!("{id}:invariant:{index}")) } else { inv.id.clone() };
         let (depth, parent) = invariant_place.get(&index).map_or((0, None), |(d, p)| (*d, Some(*p)));
         frames.push(Frame { start: inv.start, end: inv.end, depth, parent, what: What::Invariant { id: iid, lifeline, related, state: inv.kind == InvariantKind::State } });
@@ -199,6 +225,24 @@ pub(super) fn scenario(context: &mut Context, engineering: &El, s: &Scenario, na
         fragments.push(El::new("ownedInteractionFragments", "interaction:MessageEnd", &receive).attr("coveredInstanceRoles", &format!("#{to}")).attr("event", &format!("#{received}")));
         // The exchange the message carries is the operation of both its events.
         let operation = m.attributes.get("exchange").and_then(|e| e.as_string()).and_then(|e| context.resolve(e)).map(|e| format!("#{e}"));
+        // A message naming no exchange carries the one between its lifelines
+        // that has its name, else the only one (Capella's DWF_DS_07).
+        let mut between = 0;
+        let operation = operation.or_else(|| {
+            if !authored {
+                return None;
+            }
+            let (from, to) = (resolved.get(&m.from)?, resolved.get(&m.to)?);
+            let joining: Vec<&(String, String, String, String)> = exchanges.iter().filter(|(_, _, f, t)| f == from && t == to).collect();
+            between = joining.len();
+            let named = joining.iter().find(|(_, name, _, _)| name.eq_ignore_ascii_case(&m.label));
+            named.or(if joining.len() == 1 { joining.first() } else { None }).map(|(id, ..)| format!("#{id}"))
+        });
+        // An exchange scenario's message carries an exchange: say what the model lacks.
+        if operation.is_none() && matches!(el.get("kind"), Some("DATA_FLOW" | "INTERFACE")) {
+            let lack = if between == 0 { format!("no exchange goes from '{}' to '{}' in the model", m.from, m.to) } else { format!("{between} exchanges go from '{}' to '{}', none named like it", m.from, m.to) };
+            context.note(format!("message '{}' of scenario '{}' carries no exchange: {lack}, and Capella requires one (DWF_DS_07); {}", m.label, s.name, if between == 0 { "add one between them" } else { "name it with `exchange:`" }));
+        }
         events.push(El::new("ownedEvents", "interaction:EventSentOperation", &sent).opt("operation", operation.as_deref()));
         events.push(El::new("ownedEvents", "interaction:EventReceiptOperation", &received).opt("operation", operation.as_deref()));
         // A message written with neither kind nor type is of no kind in Capella.
@@ -302,8 +346,12 @@ pub(super) fn owner<'a>(context: &Context, engineering: &El, s: &'a Scenario) ->
     }
     let first = s.participants.iter().find_map(|p| context.resolve(&p.id).or_else(|| context.resolve(&p.name)));
     let level = first.and_then(|id| engineering.children().iter().find(|level| level.find(id).is_some()));
-    // A level without capability (EPBS) lends the scenario to the first capability of the model.
-    let capability = level.and_then(|level| first_capability(level)).or_else(|| first_capability(engineering)).map(str::to_string);
+    // A level without capability gets one to hold the scenario (the caller
+    // makes it): a scenario of components stays at the level of its components.
+    let capability = match level {
+        Some(level) => Some(first_capability(level).unwrap_or(level.id()).to_string()),
+        None => first_capability(engineering).map(str::to_string),
+    };
     (capability, s.name.as_str())
 }
 
@@ -366,4 +414,41 @@ scenario "Run" {
         assert!(at(&lapse("SI-wait", "finish")) < at(&par_finish), "the instant of the operand is before the end of the par: {order:?}");
         assert!(at(&par_finish) < at(&lapse("SI-rest", "start")), "the instant after the par stays after it: {order:?}");
     }
+}
+
+/// The exchanges of the model, by the components (or functions) at their
+/// ends: (id, name, source owner, target owner). A port stands for its owner.
+fn exchanges_by_ends(engineering: &El) -> Vec<(String, String, String, String)> {
+    fn walk<'a>(el: &'a El, parent: &str, owners: &mut std::collections::HashMap<String, String>, exchanges: &mut Vec<&'a El>) {
+        owners.insert(el.id().to_string(), parent.to_string());
+        let kind = el.kind();
+        if kind.ends_with(":ComponentExchange") || kind.ends_with(":FunctionalExchange") {
+            exchanges.push(el);
+        }
+        for child in el.children() {
+            walk(child, el.id(), owners, exchanges);
+        }
+    }
+    let mut owners = std::collections::HashMap::new();
+    let mut found = Vec::new();
+    walk(engineering, "", &mut owners, &mut found);
+    let kinds: std::collections::HashMap<String, bool> = {
+        fn ports(el: &El, into: &mut std::collections::HashMap<String, bool>) {
+            into.insert(el.id().to_string(), el.kind().ends_with("Port"));
+            for child in el.children() {
+                ports(child, into);
+            }
+        }
+        let mut into = std::collections::HashMap::new();
+        ports(engineering, &mut into);
+        into
+    };
+    let owner = |end: &str| -> String {
+        let end = end.trim_start_matches('#');
+        if kinds.get(end).copied().unwrap_or(false) { owners.get(end).cloned().unwrap_or_default() } else { end.to_string() }
+    };
+    found
+        .into_iter()
+        .filter_map(|x| Some((x.id().to_string(), x.get("name").unwrap_or("").to_string(), owner(x.get("source")?), owner(x.get("target")?))))
+        .collect()
 }

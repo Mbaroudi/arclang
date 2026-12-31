@@ -452,7 +452,9 @@ pub(super) fn scenarios(writer: &mut Writer, engineering: &Node) {
         writer.names.insert(scenario.id().to_string(), name.clone());
         writer.line(0, &format!("scenario {} {{", string_literal(&name)));
         header_attributes(writer, 1, scenario, "Scenario");
-        if let Some(owner) = owner_ids.get(scenario.id()).and_then(|id| written_holder(writer, engineering, id)) {
+        // The capability the export adds to hold scenarios owns nothing of the model.
+        let added = |id: &&String| engineering.tagged("ownedArchitectures").any(|level| **id == crate::compiler::capella_export::added_scenario_holder(level.id()));
+        if let Some(owner) = owner_ids.get(scenario.id()).filter(|id| !added(id)).and_then(|id| written_holder(writer, engineering, id)) {
             writer.line(1, &format!("owner: {}", string_literal(&owner)));
         }
         if let Some(kind) = scenario.attr("kind") {

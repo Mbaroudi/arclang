@@ -407,7 +407,8 @@ pub(super) fn operational(writer: &mut Writer, oa: &Node) {
         writer.line(1, &format!("communication_means {} {{ id: {} from: {} to: {}{extra} }}", string_literal(&name), string_literal(mean.id()), string_literal(&from), string_literal(&to)));
     }
     chains(writer, 1, oa, "oa:OperationalProcess", "operational_process", "operational processes", "OperationalProcess", &["OperationalActivity", "OperationalExchange"], &mut taken);
-    for capability in oa.find_all("oa:OperationalCapability") {
+    // The capability the export adds to hold scenarios is nothing of the model.
+    for capability in oa.find_all("oa:OperationalCapability").into_iter().filter(|c| c.id() != crate::compiler::capella_export::added_scenario_holder(oa.id())) {
         writer.count("operational capabilities");
         writer.remember(capability, "OperationalCapability");
         let name = data::unique_name(&mut taken, &display_name(capability));
@@ -490,7 +491,8 @@ pub(super) fn system(writer: &mut Writer, sa: &Node) {
             }
         }
     }
-    for capability in sa.find_all("ctx:Capability") {
+    // The capability the export adds to hold scenarios is nothing of the model.
+    for capability in sa.find_all("ctx:Capability").into_iter().filter(|c| c.id() != crate::compiler::capella_export::added_scenario_holder(sa.id())) {
         writer.count("capabilities");
         writer.remember(capability, "Capability");
         let name = data::unique_name(&mut taken, &display_name(capability));
@@ -718,14 +720,29 @@ pub(super) fn logical(writer: &mut Writer, la: &Node) {
     let mut tree = FunctionTree::of(la, "la:LogicalFunction");
     let all_components = la.find_all("la:LogicalComponent");
     let nested: HashSet<String> = all_components.iter().flat_map(|p| p.tagged("ownedLogicalComponents").map(|x| x.id().to_string())).collect();
+    // The root the export adds around several top-level components holds
+    // nothing of the model: its components are written at the top.
+    let added_root = crate::compiler::capella_export::added_root_logical(la.id());
+    let is_added = |c: &Node| {
+        c.id() == added_root
+            && c.attr("actor") != Some("true")
+            && c.children.iter().all(|x| x.tag == "ownedFeatures" || x.tag == "ownedLogicalComponents")
+    };
     for root in all_components.iter().copied().filter(|c| !nested.contains(c.id())) {
-        logical_component(writer, 1, root, &mut tree, &mut taken);
+        if is_added(root) {
+            for child in root.tagged("ownedLogicalComponents") {
+                logical_component(writer, 1, child, &mut tree, &mut taken);
+            }
+        } else {
+            logical_component(writer, 1, root, &mut tree, &mut taken);
+        }
     }
     unallocated_functions(writer, 1, &mut tree, "LogicalFunction", "logical functions (performed by no component)", &mut taken);
     functional_exchanges(writer, 1, la, "functional_exchange", "FunctionalExchange", true);
     component_exchanges(writer, 1, la, "logical");
     chains(writer, 1, la, "fa:FunctionalChain", "functional_chain", "functional chains", "FunctionalChain", &["LogicalFunction"], &mut taken);
-    for realization in la.find_all("la:CapabilityRealization") {
+    // The capability the export adds to hold scenarios is nothing of the model.
+    for realization in la.find_all("la:CapabilityRealization").into_iter().filter(|c| c.id() != crate::compiler::capella_export::added_scenario_holder(la.id())) {
         writer.count("capability realizations");
         writer.remember(realization, "CapabilityRealization");
         let name = data::unique_name(&mut taken, &display_name(realization));
@@ -744,7 +761,9 @@ pub(super) fn physical(writer: &mut Writer, pa: &Node) {
     writer.line(0, &format!("physical_architecture {} {{", string_literal(&display_name(pa))));
     writer.line(1, &format!("id: {}", string_literal(pa.id())));
     let mut taken: HashSet<String> = HashSet::new();
-    let components: Vec<&Node> = pa.find_all("pa:PhysicalComponent");
+    // The root the export adds to a physical architecture the model does not declare.
+    let added_root = crate::compiler::capella_export::added_root_physical(pa.id());
+    let components: Vec<&Node> = pa.find_all("pa:PhysicalComponent").into_iter().filter(|c| !(c.id() == added_root && c.children.is_empty())).collect();
     // Where a behavior component is deployed: the node whose part holds its part.
     let mut deployed_on: HashMap<String, String> = HashMap::new();
     for link in pa.find_all("deployment:PartDeploymentLink") {
@@ -772,7 +791,8 @@ pub(super) fn physical(writer: &mut Writer, pa: &Node) {
     let behaviors: Vec<&Node> = components.iter().copied().filter(|c| !is_node(c)).collect();
     let mut written_nodes: HashSet<String> = HashSet::new();
     let mut nodes_to_write: Vec<&Node> = nodes.clone();
-    if !nodes.iter().any(|n| n.id() == root) {
+    // The root the export adds around the nodes is nothing of the model.
+    if !nodes.iter().any(|n| n.id() == root) && root != added_root {
         if let Some(root_node) = by_id.get(&root) {
             nodes_to_write.insert(0, root_node);
         }
@@ -929,7 +949,8 @@ pub(super) fn physical(writer: &mut Writer, pa: &Node) {
         writer.line(1, "}");
     }
     chains(writer, 1, pa, "fa:FunctionalChain", "functional_chain", "functional chains", "FunctionalChain", &["PhysicalFunction"], &mut taken);
-    for realization in pa.find_all("la:CapabilityRealization") {
+    // The capability the export adds to hold scenarios is nothing of the model.
+    for realization in pa.find_all("la:CapabilityRealization").into_iter().filter(|c| c.id() != crate::compiler::capella_export::added_scenario_holder(pa.id())) {
         writer.count("capability realizations");
         writer.remember(realization, "CapabilityRealization");
         let name = data::unique_name(&mut taken, &display_name(realization));
@@ -949,6 +970,8 @@ pub(super) fn epbs(writer: &mut Writer, architecture: &Node) {
         .find_all("epbs:ConfigurationItem")
         .into_iter()
         .filter(|item| !architecture.find_all("epbs:ConfigurationItem").iter().any(|p| p.tagged("ownedConfigurationItems").any(|c| c.id() == item.id())))
+        // The root item the export adds to an EPBS the model does not declare.
+        .filter(|item| !(item.id() == crate::compiler::capella_export::added_root_epbs(architecture.id()) && item.tagged("ownedConfigurationItems").next().is_none()))
         .collect();
     if roots.is_empty() {
         return;

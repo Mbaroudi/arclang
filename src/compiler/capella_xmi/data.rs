@@ -570,7 +570,8 @@ pub(super) fn requirement_relations(writer: &mut Writer, project: &Node) {
         }
         writer.count("requirement relations");
         let (from, to) = (writer.ids[&element].clone(), writer.ids[&requirement].clone());
-        let relation_name = first_ref(relation.attr("relationType")).and_then(|t| relation_types.get(&t).cloned()).or_else(|| text_attr(relation, "ReqIFLongName"));
+        // A type named after the kind of the trace says nothing more (the export writes it).
+        let relation_name = first_ref(relation.attr("relationType")).and_then(|t| relation_types.get(&t).cloned()).or_else(|| text_attr(relation, "ReqIFLongName")).filter(|name| name != kind);
         match relation_name {
             Some(name) => writer.line(0, &format!("trace {} {kind} {} {{ relation: {} }}", string_literal(&from), string_literal(&to), string_literal(&name))),
             None => writer.line(0, &format!("trace {} {kind} {}", string_literal(&from), string_literal(&to))),
