@@ -367,3 +367,27 @@ fn a_scenario_message_without_exchange_and_a_state_of_another_machine_are_report
     assert!(notes.contains("state 'Busy' on 'LC-2' in scenario 'Detection' belongs to a machine that 'LC-2' does not own") && notes.contains("owner: \"LC-2\""), "{notes}");
     assert!(exported.capella.contains("name=\"tracks\""), "the message is still exported");
 }
+
+// #313: an `elicits` trace (like `implements` and `validates`) is a
+// requirement relation typed by its kind, read back as that kind.
+#[test]
+fn an_elicits_trace_is_a_requirement_relation_of_that_type_and_comes_back() {
+    let source = "model \"Mini\" {}\noperational_analysis \"Operational\" {\n    operational_capability \"Play\" { id: \"OC-PLAY\" description: \"Play a game\" }\n}\nrequirements stakeholder {\n    req \"REQ-START\" { description: \"A game shall start from the initial position\" }\n    req \"REQ-BOARD\" { description: \"The board has 64 cells\" }\n}\ntrace \"OC-PLAY\" elicits \"REQ-START\" {}\ntrace \"REQ-BOARD\" derives \"REQ-START\" {}\n";
+    let exported = capella_of(source);
+    let capella = &exported.capella;
+    assert!(!exported.notes.iter().any(|n| n.contains("left out")), "{:?}", exported.notes);
+    let relation = capella.lines().find(|l| l.contains("CapellaOutgoingRelation")).expect(capella);
+    assert!(relation.contains("source=\"#OC-PLAY\"") && relation.contains("relationType=\"#"), "{relation}");
+    assert!(capella.contains("ReqIFLongName=\"elicits\"") && capella.contains("ReqIFLongName=\"derives\""), "{capella}");
+    let back = reimported(capella);
+    assert!(back.contains("trace \"OC-PLAY\" elicits \"REQ-START\""), "{back}");
+    assert!(back.contains("derives") && !back.contains("relation: \"elicits\""), "{back}");
+}
+
+// #314: Capella has no test case: the export says each one is left out.
+#[test]
+fn a_test_case_left_out_of_the_capella_export_is_reported() {
+    let source = "model \"Mini\" {}\nrequirements stakeholder {\n    req \"REQ-START\" { description: \"A game shall start from the initial position\" }\n}\ntest_case \"Start position\" {\n    id: \"TC-START\"\n    method: \"test\"\n    verifies: [\"REQ-START\"]\n    procedure: \"Start a game\"\n    expected: \"The pieces stand on their initial cells\"\n}\n";
+    let exported = capella_of(source);
+    assert!(exported.notes.iter().any(|n| n.contains("test case 'Start position' not exported") && n.contains("Capella has no test case")), "{:?}", exported.notes);
+}

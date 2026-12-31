@@ -45,18 +45,22 @@ fn allocation(kind: &str) -> Option<(&'static str, &'static str)> {
 /// Write the traces of the model into `engineering`; the others are counted
 /// in the notes. Requirement traces are written with the requirements.
 pub(super) fn write(context: &mut Context, engineering: &mut El, traces: &[Trace]) {
-    let mut left_out = 0;
+    let mut left_out: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     for trace in traces {
-        let kind = if trace.trace_type == "allocates" { "allocates" } else { trace.trace_type.as_str() };
-        if kind == "satisfies" || kind == "refines" {
-            continue;
-        }
+        let kind = trace.trace_type.as_str();
         let (Some(source), Some(target)) = (context.resolve(&trace.from).map(str::to_string), context.resolve(&trace.to).map(str::to_string)) else {
-            left_out += 1;
+            *left_out.entry(format!("{kind} (an end is not exported)")).or_default() += 1;
             continue;
         };
+        // A trace to a requirement is a requirement relation, written with the requirements.
+        let (to_requirement, between) = (context.requirements.contains(&target), context.requirements.contains(&source) && context.requirements.contains(&target));
+        if (super::requirements::TO_REQUIREMENT.contains(&kind) && to_requirement && !context.requirements.contains(&source))
+            || (super::requirements::BETWEEN_REQUIREMENTS.contains(&kind) && between)
+        {
+            continue;
+        }
         let Some(owner) = engineering.find_mut(&source) else {
-            left_out += 1;
+            *left_out.entry(format!("{kind} (an end is not exported)")).or_default() += 1;
             continue;
         };
         let feature = match kind {
@@ -65,7 +69,7 @@ pub(super) fn write(context: &mut Context, engineering: &mut El, traces: &[Trace
             _ => None,
         };
         let Some((tag, link)) = feature else {
-            left_out += 1;
+            *left_out.entry(format!("{kind} (Capella has no link of that kind between these ends)")).or_default() += 1;
             continue;
         };
         // A model may realize the same element twice (Capella flags it): it is kept,
@@ -78,7 +82,7 @@ pub(super) fn write(context: &mut Context, engineering: &mut El, traces: &[Trace
                 .attr("sourceElement", &format!("#{source}")),
         );
     }
-    if left_out > 0 {
-        context.note(format!("{left_out} traces left out: an end is not exported, or Capella has no link of that kind between them"));
+    for (why, count) in left_out {
+        context.note(format!("{count} trace(s) left out: {why}"));
     }
 }

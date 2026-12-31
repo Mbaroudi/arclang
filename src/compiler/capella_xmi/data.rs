@@ -551,7 +551,7 @@ pub(super) fn requirements(writer: &mut Writer, project: &Node) {
 /// satisfies the requirement it is related to; a requirement refines another.
 pub(super) fn requirement_relations(writer: &mut Writer, project: &Node) {
     let relation_types: HashMap<String, String> = project.find_all("Requirements:RelationType").into_iter().map(|t| (t.id().to_string(), text_attr(t, "ReqIFLongName").unwrap_or_else(|| display_name(t)))).collect();
-    let mut seen: HashSet<(String, String)> = HashSet::new();
+    let mut seen: HashSet<(String, String, &str)> = HashSet::new();
     for relation in project.descendants().into_iter().filter(|n| n.kind.ends_with("Relation") && (n.kind.starts_with("CapellaRequirements:") || n.kind.starts_with("Requirements:"))) {
         let (Some(source), Some(target)) = (first_ref(relation.attr("source")), first_ref(relation.attr("target"))) else { continue };
         if !writer.written(&source) || !writer.written(&target) {
@@ -559,19 +559,23 @@ pub(super) fn requirement_relations(writer: &mut Writer, project: &Node) {
             continue;
         }
         let is_requirement = |id: &str| writer.kinds.get(id) == Some(&"Requirement");
-        let (element, requirement, kind) = match (is_requirement(&source), is_requirement(&target)) {
-            (true, true) => (source.clone(), target.clone(), "refines"),
-            (true, false) => (target.clone(), source.clone(), "satisfies"),
-            (false, true) => (source.clone(), target.clone(), "satisfies"),
+        let (element, requirement, between) = match (is_requirement(&source), is_requirement(&target)) {
+            (true, true) => (source.clone(), target.clone(), true),
+            (true, false) => (target.clone(), source.clone(), false),
+            (false, true) => (source.clone(), target.clone(), false),
             (false, false) => continue,
         };
-        if !seen.insert((element.clone(), requirement.clone())) {
+        let type_name = first_ref(relation.attr("relationType")).and_then(|t| relation_types.get(&t).cloned()).or_else(|| text_attr(relation, "ReqIFLongName"));
+        // A relation typed by a trace kind of ArcLang is a trace of that kind (the export writes them so).
+        let kinds: &[&str] = if between { &["refines", "derives"] } else { &["satisfies", "implements", "elicits", "validates"] };
+        let kind = type_name.as_deref().and_then(|name| kinds.iter().find(|k| **k == name)).copied().unwrap_or(kinds[0]);
+        if !seen.insert((element.clone(), requirement.clone(), kind)) {
             continue;
         }
         writer.count("requirement relations");
         let (from, to) = (writer.ids[&element].clone(), writer.ids[&requirement].clone());
         // A type named after the kind of the trace says nothing more (the export writes it).
-        let relation_name = first_ref(relation.attr("relationType")).and_then(|t| relation_types.get(&t).cloned()).or_else(|| text_attr(relation, "ReqIFLongName")).filter(|name| name != kind);
+        let relation_name = type_name.filter(|name| name != kind);
         match relation_name {
             Some(name) => writer.line(0, &format!("trace {} {kind} {} {{ relation: {} }}", string_literal(&from), string_literal(&to), string_literal(&name))),
             None => writer.line(0, &format!("trace {} {kind} {}", string_literal(&from), string_literal(&to))),

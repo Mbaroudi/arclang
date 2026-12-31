@@ -353,6 +353,10 @@ pub fn export(model: &Model, file_stem: &str) -> Exported {
     for note in &model.notes {
         context.notes.push(format!("note '{}' not exported: a Capella note lives on a diagram, not in the model", note.name));
     }
+    // Capella has no test case: say which are left out (the SysML export writes them as verifications).
+    for test in &model.test_cases {
+        context.notes.push(format!("test case '{}' not exported: Capella has no test case (the SysML export writes it as a verification)", test.name));
+    }
     Exported { capella: document(&project), aird, afm, notes: context.notes }
 }
 
