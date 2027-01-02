@@ -70,7 +70,10 @@ an element kind accepts and with which type.
     `enumeration Name { values: [A, B] }`, `data_type Name { base: "float" unit: "N" }`,
     `exchange_item Name { mechanism: "EVENT" elements: ["EN-001"] }`
     (mechanism: EVENT, FLOW, OPERATION, DATA or SHARED_DATA). An exchange
-    names what it carries with `exchange_item: "Name"`.
+    names what it carries with `exchange_item: "Name"`. An `OPERATION` item
+    names its parameters: `parameter "target" { type: "CL-POS" direction: "IN"
+    multiplicity: "0..1" }` (direction IN by default, or OUT, INOUT, RETURN,
+    EXCEPTION; multiplicity one by default).
 16. Physical architecture: a `node` `deploys "LC-001"`; a
     `link "Name" { from: "PN-001" to: "PN-002" }` joins two nodes; a
     `physical_path "Name" { involves: ["Link"] }` orders links by name.

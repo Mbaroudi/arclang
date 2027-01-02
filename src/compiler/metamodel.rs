@@ -467,7 +467,7 @@ impl Metamodel {
             kind("DataType", Layer::Data, "DataType", "attribute def", "Primitive data type.",
                 concat(vec![common(), vec![attr("base", AttrType::Text, "Base type."), attr("unit", AttrType::Enum("Unit"), "Unit symbol of the values.")]])),
             kind("ExchangeItem", Layer::Data, "ExchangeItem", "item def", "Set of data elements exchanged together.",
-                concat(vec![common(), vec![attr("mechanism", AttrType::Enum("ExchangeMechanism"), "Exchange mechanism."), attr("elements", list(AttrType::Reference("Class")), "Grouped data elements.")]])),
+                concat(vec![common(), vec![attr("mechanism", AttrType::Enum("ExchangeMechanism"), "Exchange mechanism."), attr("elements", list(AttrType::Reference("Class")), "Grouped data elements (for an OPERATION, unnamed IN parameters; named ones are `parameter \"n\" { type: direction: multiplicity: }` blocks).")]])),
             // ---- Transverse ----
             kind("Hazard", Layer::Transverse, "(safety extension)", "requirement (hazard)", "HARA entry: hazardous event and its classification.",
                 concat(vec![common(), vec![

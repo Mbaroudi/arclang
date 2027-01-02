@@ -98,7 +98,7 @@ SysML says most Arcadia kinds by itself; metadata names the rest.
 | component exchange / communication mean / physical exchange | `connection` (or `interface`) between the ports of two parts (`'LC-1'.port`), or between the parts themselves when the exchange has no ports | |
 | logical interface | `connection` between two logical components | `#Interface` |
 | physical link | `connection` between two nodes or their physical ports | `#Link` |
-| exchange item | `item def` | `#ExchangeItem` when it has attributes |
+| exchange item | `item def`; its elements as `element_<type>` features; the parameters of an operation as directed features (`in`, `out`, `inout`; RETURN and EXCEPTION are `out` with a marker), with their multiplicity | `#ExchangeItem` when it has attributes; `#Return`, `#Exception` on a parameter |
 | class | `item def` with attributes; `extends` by specialization | `#Class` |
 | association | `connection def` whose `end`s are the two classes, with `role`, `kind` and `multiplicity` attributes | `#Association` |
 | data type / enumeration | `attribute def` / `enum def`; a data type's `base` and `unit` as its attributes | |

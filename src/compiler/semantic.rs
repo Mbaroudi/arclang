@@ -1298,6 +1298,17 @@ impl SemanticAnalyzer {
                     ));
                 }
             }
+            for parameter in &item.parameters {
+                let element = &parameter.type_ref;
+                if !all_elements.contains_key(element)
+                    && !all_elements.values().any(|e| e.name == *element)
+                {
+                    reference_errors.push(format!(
+                        "exchange_item '{}': parameter '{}' is of '{}', which does not match any declared class or data type",
+                        item.name, parameter.name, element
+                    ));
+                }
+            }
         }
 
         // Physical links get identity by their `id:`, else by name; paths

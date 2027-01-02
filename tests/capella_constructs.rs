@@ -391,3 +391,36 @@ fn a_test_case_left_out_of_the_capella_export_is_reported() {
     let exported = capella_of(source);
     assert!(exported.notes.iter().any(|n| n.contains("test case 'Start position' not exported") && n.contains("Capella has no test case")), "{:?}", exported.notes);
 }
+
+// #306: the parameters of an operation, with a name, a direction and a
+// multiplicity, are Capella members and come back as written.
+const OPERATION: &str = "model \"Mini\" {}\nlogical_architecture \"Logical\" { component \"A\" { id: \"LC-A\" } }\nclass \"Position\" { id: \"CL-POS\" }\nclass \"Piece\" { id: \"CL-PIECE\" }\nexchange_item \"move\" {\n    id: \"EI-MOVE\"\n    mechanism: \"OPERATION\"\n    parameter \"source\" { type: \"CL-POS\" }\n    parameter \"destination\" { type: \"CL-POS\" }\n    parameter \"captured\" { type: \"CL-PIECE\" direction: \"RETURN\" multiplicity: \"0..1\" }\n    parameter \"history\" { type: \"CL-POS\" direction: \"INOUT\" multiplicity: \"0..*\" }\n}\nexchange_item \"plain\" { id: \"EI-PLAIN\" mechanism: \"OPERATION\" elements: [\"CL-POS\"] }\n";
+
+#[test]
+fn the_parameters_of_an_operation_are_named_members_and_come_back() {
+    let capella = capella_of(OPERATION).capella;
+    let captured = capella.lines().find(|l| l.contains("ExchangeItemElement") && l.contains("name=\"captured\"")).expect(&capella);
+    assert!(captured.contains("kind=\"MEMBER\"") && captured.contains("direction=\"RETURN\""), "{captured}");
+    assert!(capella.contains("name=\"destination\""), "two parameters of one type keep their names");
+    let back = reimported(&capella);
+    for expected in ["parameter \"source\" {\n        type: \"CL-POS\"\n    }", "parameter \"captured\" {\n        type: \"CL-PIECE\"\n        direction: \"RETURN\"\n        multiplicity: \"0..1\"\n    }", "direction: \"INOUT\"\n        multiplicity: \"0..*\""] {
+        assert!(back.contains(expected), "{expected}\n{back}");
+    }
+    assert!(back.contains("elements: [\"CL-POS\"]"), "an item of plain elements keeps them: {back}");
+}
+
+#[test]
+fn a_parameter_is_checked() {
+    let item = |body: &str, mechanism: &str| format!("class \"Position\" {{ id: \"CL-POS\" }}\nexchange_item \"move\" {{ mechanism: \"{mechanism}\" {body} }}\n");
+    for (body, mechanism, expected) in [
+        ("parameter \"p\" { type: \"CL-POS\" direction: \"UP\" }", "OPERATION", "direction 'UP' is not one of"),
+        ("parameter \"p\" { direction: \"IN\" }", "OPERATION", "has no `type:`"),
+        ("parameter \"p\" { type: \"CL-POS\" } parameter \"p\" { type: \"CL-POS\" }", "OPERATION", "parameter 'p' is written twice"),
+        ("parameter \"p\" { type: \"CL-POS\" multiplicity: \"2..1\" }", "OPERATION", "multiplicity '2..1'"),
+        ("parameter \"p\" { type: \"CL-POS\" }", "FLOW", "parameters belong to an OPERATION item"),
+        ("parameter \"p\" { type: \"CL-NONE\" }", "OPERATION", "parameter 'p' is of 'CL-NONE'"),
+    ] {
+        let error = fails(&item(body, mechanism));
+        assert!(error.contains(expected), "{body}: {error}");
+    }
+}

@@ -179,6 +179,19 @@ pub(super) fn package(context: &Context, model: &Model, level_id: &str) -> Optio
                 el.push(parameter.with(min).with(max));
             }
         }
+        // The named parameters, with their direction and multiplicity.
+        for parameter in &item.parameters {
+            if let Some(t) = context.resolve_type(&parameter.type_ref).or_else(|| context.resolve(&parameter.type_ref)) {
+                let id = derived(&format!("{}:parameter:{}", item.id, parameter.name));
+                let [min, max] = cardinalities(&id, parameter.multiplicity.as_deref());
+                let element = El::new("ownedElements", "information:ExchangeItemElement", &id)
+                    .attr("name", &parameter.name)
+                    .attr("kind", "MEMBER")
+                    .attr("abstractType", &format!("#{t}"))
+                    .attr("direction", &parameter.direction);
+                el.push(apply(element, &parameter.properties, &["type", "direction", "multiplicity"]).with(min).with(max));
+            }
+        }
         pkg.push(el);
     }
     for a in &model.associations {

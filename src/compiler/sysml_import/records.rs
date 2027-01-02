@@ -94,6 +94,9 @@ pub struct Element {
     pub role: Option<&'static str>,
     /// `timeslice` or `snapshot`: a portion of the life of what owns it.
     pub portion: Option<String>,
+    /// The multiplicity of a feature as ArcLang writes it (`0..1`, `0..*`,
+    /// `2`), when it is not exactly one.
+    pub multiplicity: Option<String>,
 }
 
 /// The model: elements by id, in document order.
@@ -275,6 +278,16 @@ pub fn load(records: &[Value]) -> Result<Graph, String> {
             ..Element::default()
         };
         element.chaining = ids_of(record.get("chainingFeature"));
+        element.multiplicity = first_id(record, &["multiplicity"]).and_then(|m| by_id.get(&m)).and_then(|(_, range)| {
+            let bound = |key: &str| first_id(range, &[key]).and_then(|b| literal(&by_id, &b)).map(|v| v.trim_matches('"').to_string());
+            let (lower, upper) = (bound("lowerBound"), bound("upperBound"));
+            match (lower, upper) {
+                (Some(l), Some(u)) if l == u => Some(l),
+                (Some(l), Some(u)) => Some(format!("{l}..{u}")),
+                (None, Some(u)) => Some(u),
+                _ => None,
+            }
+        }).filter(|m| m != "1");
         element.portion = text(record, "portionKind").map(|p| p.to_ascii_lowercase()).filter(|p| p == "timeslice" || p == "snapshot");
         if kind.ends_with("Expression") || kind.starts_with("Literal") {
             element.operator = text(record, "operator");

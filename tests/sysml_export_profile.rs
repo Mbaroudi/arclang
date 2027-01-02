@@ -146,3 +146,18 @@ fn a_scalar_named_like_a_type_of_the_model_is_qualified() {
     assert!(!text.lines().any(|l| l.contains(": String") && !l.trim_start().starts_with("doc")), "{text}");
     assert!(text.contains("ScalarValues::String"), "{text}");
 }
+
+// #306: the parameters of an operation are directed features of its item;
+// the import reads them back, and the elements of an item too.
+#[test]
+fn the_parameters_of_an_operation_are_directed_features_and_come_back() {
+    let source = "class \"Position\" { id: \"CL-POS\" }\ndata_type \"Flag\" { id: \"DT-FLAG\" base: \"Boolean\" }\nexchange_item \"move\" {\n    id: \"EI-MOVE\"\n    mechanism: \"OPERATION\"\n    parameter \"source\" { type: \"CL-POS\" }\n    parameter \"captured\" { type: \"CL-POS\" direction: \"RETURN\" multiplicity: \"0..1\" }\n    parameter \"illegal\" { type: \"DT-FLAG\" direction: \"EXCEPTION\" }\n    parameter \"history\" { type: \"CL-POS\" direction: \"INOUT\" multiplicity: \"0..*\" }\n}\nexchange_item \"plain\" { id: \"EI-PLAIN\" mechanism: \"OPERATION\" elements: [\"CL-POS\"] }\n";
+    let text = exported(source);
+    for line in ["in ref item source : 'CL-POS';", "out ref #Return item captured : 'CL-POS' [0..1];", "out #Exception attribute illegal : 'DT-FLAG';", "inout ref item history : 'CL-POS' [0..*];"] {
+        assert!(text.contains(line), "{line}\n{text}");
+    }
+    let back = arclang::compiler::sysml_import::import_text(&text).unwrap_or_else(|f| panic!("{}", f.message)).source;
+    for expected in ["parameter \"source\" {\n        type: \"CL-POS\"\n    }", "type: \"CL-POS\"\n        direction: \"RETURN\"\n        multiplicity: \"0..1\"", "type: \"DT-FLAG\"\n        direction: \"EXCEPTION\"", "direction: \"INOUT\"\n        multiplicity: \"0..*\"", "elements: [\"CL-POS\"]"] {
+        assert!(back.contains(expected), "{expected}\n{back}");
+    }
+}

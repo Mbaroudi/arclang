@@ -891,12 +891,45 @@ impl<'g> Mapper<'g> {
                 }
                 self.attributes(1, &[e], &["description"]);
                 self.reference_attributes(1, &[e.id.clone()]);
+                self.item_members(e);
                 self.line(0, "}");
             }
         }
         self.associations();
         if !self.out.ends_with("}\n\n") {
             self.line(0, "");
+        }
+    }
+
+    /// The members of an exchange item: the types it groups (`element_<type>`)
+    /// and the parameters of an operation (directed features, #306).
+    fn item_members(&mut self, item: &Element) {
+        let members: Vec<&'g Element> = item.children.iter().filter_map(|c| self.graph.get(c)).filter(|c| matches!(c.kind.as_str(), "AttributeUsage" | "ItemUsage" | "ReferenceUsage") && c.value.is_none()).collect();
+        let type_of = |this: &Self, member: &Element| member.types.first().map(|t| this.ids.get(t).cloned().or_else(|| this.graph.get(t).map(Self::identity_id)).unwrap_or_else(|| t.clone()));
+        let elements: Vec<String> = members.iter().filter(|m| m.direction.is_none() && m.name.as_deref().is_some_and(|n| n.starts_with("element_"))).filter_map(|m| type_of(self, m)).collect();
+        if !elements.is_empty() {
+            self.count_by("exchange item elements", elements.len());
+            self.line(1, &format!("elements: {}", list_literal(&elements)));
+        }
+        for member in members.iter().filter(|m| m.direction.is_some()) {
+            let (Some(name), Some(ty)) = (member.name.clone(), type_of(self, member)) else { continue };
+            let direction = match member.direction.as_deref() {
+                _ if Self::has_metadata(member, &["Return"]) => "RETURN",
+                _ if Self::has_metadata(member, &["Exception"]) => "EXCEPTION",
+                Some("out") => "OUT",
+                Some("inout") => "INOUT",
+                _ => "IN",
+            };
+            self.count("operation parameters");
+            self.line(1, &format!("parameter {} {{", string_literal(&name)));
+            self.line(2, &format!("type: {}", string_literal(&ty)));
+            if direction != "IN" {
+                self.line(2, &format!("direction: {}", string_literal(direction)));
+            }
+            if let Some(m) = &member.multiplicity {
+                self.line(2, &format!("multiplicity: {}", string_literal(m)));
+            }
+            self.line(1, "}");
         }
     }
 

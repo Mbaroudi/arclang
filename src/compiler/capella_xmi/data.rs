@@ -349,6 +349,7 @@ pub(super) fn data_model(writer: &mut Writer, engineering: &Node) {
     associations(writer, engineering, &field_keys);
 
     // Exchange items, with the types of their elements.
+    let type_names: HashMap<String, String> = engineering.descendants().into_iter().filter(|n| !n.id().is_empty()).map(|n| (n.id().to_string(), display_name(n))).collect();
     for item in engineering.find_all("information:ExchangeItem") {
         let name = unique_name(&mut taken, &display_name(item));
         writer.count("exchange items");
@@ -363,13 +364,29 @@ pub(super) fn data_model(writer: &mut Writer, engineering: &Node) {
         writer.line(0, &format!("exchange_item {} {{", string_literal(&name)));
         header_attributes(writer, 1, item, "ExchangeItem");
         writer.line(1, &format!("mechanism: {}", string_literal(mechanism)));
-        let elements: Vec<String> = item
+        let typed: Vec<(&Node, String)> = item
             .tagged("ownedElements")
-            .filter_map(|element| first_ref(element.attr("abstractType")))
-            .filter(|id| writer.written(id))
-            .map(|id| writer.ids[&id].clone())
+            .filter_map(|element| first_ref(element.attr("abstractType")).map(|id| (element, id)))
+            .filter(|(_, id)| writer.written(id))
             .collect();
-        if !elements.is_empty() {
+        let parameters: Vec<Parameter> = typed.iter().map(|(element, id)| parameter(element, id, &type_names)).collect();
+        if mechanism == "OPERATION" && parameters.iter().any(|p| !p.is_plain()) {
+            writer.count_by("operation parameters", parameters.len());
+            let mut names: HashSet<String> = HashSet::new();
+            for p in &parameters {
+                let name = unique_name(&mut names, &p.name);
+                writer.line(1, &format!("parameter {} {{", string_literal(&name)));
+                writer.line(2, &format!("type: {}", string_literal(&writer.ids[&p.type_id].clone())));
+                if p.direction != "IN" {
+                    writer.line(2, &format!("direction: {}", string_literal(&p.direction)));
+                }
+                if let Some(m) = &p.multiplicity {
+                    writer.line(2, &format!("multiplicity: {}", string_literal(m)));
+                }
+                writer.line(1, "}");
+            }
+        } else if !typed.is_empty() {
+            let elements: Vec<String> = typed.iter().map(|(_, id)| writer.ids[id].clone()).collect();
             writer.count_by("exchange item elements", elements.len());
             writer.line(1, &format!("elements: {}", list_literal(&elements)));
         }
@@ -597,4 +614,41 @@ fn float_literal(raw: &str) -> String {
         Ok(n) if n.is_finite() => super::super::ast::decimal_literal(n),
         _ => string_literal(raw),
     }
+}
+
+/// An element of an exchange item, as a parameter of an operation.
+struct Parameter {
+    name: String,
+    type_id: String,
+    direction: String,
+    multiplicity: Option<String>,
+    /// The name of its type, which an unnamed element takes.
+    type_name: String,
+}
+
+impl Parameter {
+    /// What `elements:` writes: named after its type, IN, exactly one.
+    fn is_plain(&self) -> bool {
+        self.name == self.type_name && self.direction == "IN" && self.multiplicity.is_none()
+    }
+}
+
+fn parameter(element: &Node, type_id: &str, type_names: &HashMap<String, String>) -> Parameter {
+    let type_name = type_names.get(type_id).cloned().unwrap_or_else(|| type_id.to_string());
+    let name = element.attr("name").map(str::trim).filter(|n| !n.is_empty()).map(str::to_string).unwrap_or_else(|| type_name.clone());
+    let direction = match element.attr("direction") {
+        Some(d @ ("OUT" | "INOUT" | "RETURN" | "EXCEPTION")) => d.to_string(),
+        _ => "IN".to_string(),
+    };
+    let bound = |tag: &str| {
+        let value = element.tagged(tag).next().and_then(|v| v.attr("value")).unwrap_or("1").trim().to_string();
+        if value == "-1" || value == "*" { "*".to_string() } else { value }
+    };
+    let (min, max) = (bound("ownedMinCard"), bound("ownedMaxCard"));
+    let multiplicity = match (min.as_str(), max.as_str()) {
+        ("1", "1") => None,
+        (a, b) if a == b => Some(a.to_string()),
+        (a, b) => Some(format!("{a}..{b}")),
+    };
+    Parameter { name, type_id: type_id.to_string(), direction, multiplicity, type_name }
 }

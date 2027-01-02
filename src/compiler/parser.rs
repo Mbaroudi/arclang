@@ -2133,11 +2133,32 @@ impl Parser {
         })
     }
 
-    /// Parse: exchange_item Name { mechanism: FLOW elements: ["RadarFrame"] }.
+    /// Parse: exchange_item Name { mechanism: FLOW elements: ["RadarFrame"] },
+    /// with `parameter "n" { type: ... direction: ... multiplicity: ... }`
+    /// blocks for an operation.
     fn parse_exchange_item(&mut self) -> Result<ExchangeItem, String> {
         self.expect(Token::ExchangeItemKw)?;
         let name = self.expect_name()?;
-        let attributes = self.parse_attributes_block()?;
+        let mut attributes = HashMap::new();
+        let mut parameters: Vec<ItemParameter> = Vec::new();
+        self.expect(Token::LeftBrace)?;
+        while !self.check(&Token::RightBrace) && !self.is_at_end() {
+            let is_parameter = matches!(self.current(), Token::Identifier(word) if word == "parameter") && !self.peek_is_colon();
+            if !is_parameter {
+                let (key, value) = self.parse_attribute()?;
+                attributes.insert(key, value);
+                continue;
+            }
+            self.advance();
+            let parameter_name = self.expect_name()?;
+            let properties = self.parse_attributes_block()?;
+            let parameter = self.item_parameter(&name, parameter_name, properties)?;
+            if parameters.iter().any(|p| p.name == parameter.name) {
+                return Err(self.err(format!("exchange_item '{}': parameter '{}' is written twice: give each parameter its own name", name, parameter.name)));
+            }
+            parameters.push(parameter);
+        }
+        self.expect(Token::RightBrace)?;
         let id = attributes
             .get("id")
             .and_then(|v| v.as_string())
@@ -2155,6 +2176,12 @@ impl Parser {
                 name, mechanism
             )));
         }
+        if !parameters.is_empty() && mechanism != "OPERATION" {
+            return Err(self.err(format!(
+                "exchange_item '{}': parameters belong to an OPERATION item, and this one is {}: list its types in `elements:`",
+                name, mechanism
+            )));
+        }
         Ok(ExchangeItem {
             id,
             name,
@@ -2162,7 +2189,32 @@ impl Parser {
             attributes: Vec::new(),
             elements: Self::string_list(&attributes, "elements"),
             properties: attributes,
+            parameters,
         })
+    }
+
+    /// A `parameter` block of an exchange item, checked.
+    fn item_parameter(&self, item: &str, name: String, properties: HashMap<String, AttributeValue>) -> Result<ItemParameter, String> {
+        let text = |key: &str| properties.get(key).and_then(|v| v.as_string()).map(str::to_string);
+        let Some(type_ref) = text("type") else {
+            return Err(self.err(format!("exchange_item '{item}': parameter '{name}' has no `type:` (the class or data type it is of)")));
+        };
+        let direction = text("direction").unwrap_or_else(|| "IN".to_string()).to_uppercase();
+        if !ItemParameter::DIRECTIONS.contains(&direction.as_str()) {
+            return Err(self.err(format!("exchange_item '{item}': parameter '{name}': direction '{direction}' is not one of IN|OUT|INOUT|RETURN|EXCEPTION")));
+        }
+        let multiplicity = text("multiplicity");
+        if let Some(m) = &multiplicity {
+            let bound = |b: &str| b == "*" || b.parse::<u32>().is_ok();
+            let valid = match m.split_once("..") {
+                Some((lower, upper)) => lower.parse::<u32>().is_ok() && bound(upper) && (upper == "*" || lower.parse::<u32>().ok() <= upper.parse::<u32>().ok()),
+                None => bound(m),
+            };
+            if !valid {
+                return Err(self.err(format!("exchange_item '{item}': parameter '{name}': multiplicity '{m}' is not a count or a range such as \"0..1\" or \"1..*\"")));
+            }
+        }
+        Ok(ItemParameter { name, type_ref, direction, multiplicity, properties })
     }
 
     /// Parse: physical_path Name { involves: ["Link1", "Link2"] }.

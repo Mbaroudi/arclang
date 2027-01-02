@@ -1448,6 +1448,30 @@ pub struct ExchangeItem {
     /// the item's fields.
     #[serde(default)]
     pub properties: HashMap<String, AttributeValue>,
+    /// The named parameters of an `OPERATION` item (`parameter "n" { ... }`),
+    /// after the unnamed ones `elements` lists.
+    #[serde(default)]
+    pub parameters: Vec<ItemParameter>,
+}
+
+/// A parameter of an operation: `parameter "target" { type: "CL-POS"
+/// direction: "IN" multiplicity: "0..1" }`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItemParameter {
+    pub name: String,
+    /// The class or data type it is of.
+    pub type_ref: String,
+    /// IN (the default), OUT, INOUT, RETURN or EXCEPTION.
+    pub direction: String,
+    /// `"0..1"`, `"1..*"`, `"2"`...: one when not written.
+    pub multiplicity: Option<String>,
+    /// Every attribute written (description...).
+    #[serde(default)]
+    pub properties: HashMap<String, AttributeValue>,
+}
+
+impl ItemParameter {
+    pub const DIRECTIONS: [&'static str; 5] = ["IN", "OUT", "INOUT", "RETURN", "EXCEPTION"];
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
