@@ -80,10 +80,14 @@ pub fn added_root_physical(physical_architecture_id: &str) -> String {
 /// The component package of a level the model does not declare, as in
 /// Capella's own project skeleton: its root component and the part of it.
 /// Without one, Capella's rule DWF_DC_38 fails on the level.
+/// The description of the root components the export adds, which the
+/// source does not hold: a model checker wants one on every component (#316).
+pub(super) const ADDED_ROOT: &str = "Root component added by the ArcLang export";
+
 pub(super) fn skeleton_components(level_id: &str, (pkg_tag, pkg_kind): (&str, &str), (tag, kind): (&str, &str), root_id: &str, name: &str) -> El {
     El::new(pkg_tag, pkg_kind, &context::derived(&format!("{level_id}:components")))
         .attr("name", "Structure")
-        .with(El::new(tag, kind, root_id).attr("name", name))
+        .with(El::new(tag, kind, root_id).attr("name", name).attr("description", ADDED_ROOT))
         .with(El::new("ownedParts", "cs:Part", &context::derived(&format!("{root_id}:part"))).attr("name", name).attr("abstractType", &format!("#{root_id}")))
 }
 

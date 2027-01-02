@@ -391,3 +391,17 @@ fn a_test_case_left_out_of_the_capella_export_is_reported() {
     let exported = capella_of(source);
     assert!(exported.notes.iter().any(|n| n.contains("test case 'Start position' not exported") && n.contains("Capella has no test case")), "{:?}", exported.notes);
 }
+
+// #316: the root components the export adds have a description, since the
+// author cannot write one; the import still leaves them out.
+#[test]
+fn an_added_root_component_has_a_description_and_is_not_imported() {
+    let source = "model \"Mini\" {}\nlogical_architecture \"Logical\" {\n    component \"A\" { id: \"LC-A\" description: \"First\" }\n    component \"B\" { id: \"LC-B\" description: \"Second\" }\n}\n";
+    let capella = capella_of(source).capella;
+    for name in ["Logical System", "Physical System", "System"] {
+        let root = capella.lines().find(|l| l.contains("Component\"") && l.contains(&format!("name=\"{name}\""))).unwrap_or_else(|| panic!("no {name} in {capella}"));
+        assert!(root.contains("description=\"Root component added by the ArcLang export\""), "{root}");
+    }
+    let back = reimported(&capella);
+    assert!(!back.contains("added by the ArcLang export") && !back.contains("Logical System"), "{back}");
+}

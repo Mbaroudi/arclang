@@ -86,7 +86,7 @@ pub(super) fn write(context: &Context, epbs: &Epbs, project_id: &str) -> El {
     // An EPBS without an item gets the root item of Capella's skeleton (DWF_DC_38).
     if roots.is_empty() {
         let root = super::added_root_epbs(&id);
-        pkg.push(El::new("ownedConfigurationItems", "epbs:ConfigurationItem", &root).attr("name", "System").attr("kind", "SystemCI"));
+        pkg.push(El::new("ownedConfigurationItems", "epbs:ConfigurationItem", &root).attr("name", "System").attr("kind", "SystemCI").attr("description", super::ADDED_ROOT));
         pkg.push(El::new("ownedParts", "cs:Part", &derived(&format!("{root}:part"))).attr("name", "System").attr("abstractType", &format!("#{root}")));
     }
     level.push(pkg);
@@ -99,7 +99,7 @@ pub(super) fn write(context: &Context, epbs: &Epbs, project_id: &str) -> El {
 pub(super) fn empty(project_id: &str, physical_root: Option<&str>) -> El {
     let id = derived(&format!("{project_id}:epbs"));
     let root = super::added_root_epbs(&id);
-    let mut item = El::new("ownedConfigurationItems", "epbs:ConfigurationItem", &root).attr("name", "System").attr("kind", "SystemCI");
+    let mut item = El::new("ownedConfigurationItems", "epbs:ConfigurationItem", &root).attr("name", "System").attr("kind", "SystemCI").attr("description", super::ADDED_ROOT);
     if let Some(target) = physical_root {
         item.push(super::realization("ownedPhysicalArtifactRealizations", "epbs:PhysicalArtifactRealization", &root, target));
     }
