@@ -146,3 +146,12 @@ fn a_scalar_named_like_a_type_of_the_model_is_qualified() {
     assert!(!text.lines().any(|l| l.contains(": String") && !l.trim_start().starts_with("doc")), "{text}");
     assert!(text.contains("ScalarValues::String"), "{text}");
 }
+
+// #317: the ports of `interface_in` / `interface_out` are of a definition
+// that does not hide the library's `Port`, which strict SysML refuses.
+#[test]
+fn offered_interface_ports_are_not_of_a_definition_named_port() {
+    let text = exported("logical_architecture \"Logical\" {\n    component \"Game\" { id: \"LC-GAME\" interface_out: \"Game access\" {} }\n    component \"Text\" { id: \"LC-TEXT\" interface_in: \"Game access\" {} }\n    interface \"Game access\" { id: \"IF-GAME\" from: \"LC-GAME\" to: \"LC-TEXT\" }\n}\n");
+    assert!(!text.contains("port def Port") && !text.contains(": Port;") && !text.contains(": Port {"), "{text}");
+    assert!(text.contains("port def 'Untyped port';") && text.contains("out port 'Game access' : 'Untyped port'"), "{text}");
+}

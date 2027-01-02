@@ -206,7 +206,7 @@ pub(super) fn write(context: &mut Context, la: &LogicalArchitecture, above_root:
     // a level without one gets it, as in Capella's own skeleton.
     let (top, root): (Vec<&LogicalComponent>, Option<El>) = if systems.len() != 1 {
         let root_id = super::added_root_logical(&id);
-        let mut root = El::new("ownedLogicalComponents", "la:LogicalComponent", &root_id).attr("name", "Logical System");
+        let mut root = El::new("ownedLogicalComponents", "la:LogicalComponent", &root_id).attr("name", "Logical System").attr("description", super::ADDED_ROOT);
         for c in &systems {
             root.push(part(c, "ownedFeatures"));
         }

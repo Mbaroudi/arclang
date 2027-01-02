@@ -255,7 +255,7 @@ fn own_features(e: &mut Exporter<'_>, component: &LogicalComponent, skip: &[&str
                     attributes.entry(key.to_string()).or_insert(AttributeValue::String(value.clone()));
                 }
             }
-            e.block(&format!("{direction} port {} : Port", text::name(&interface.name)), |e| e.header("InterfaceDefinition", &attributes, &[]));
+            e.block(&format!("{direction} port {} : {}", text::name(&interface.name), levels::port_def("")), |e| e.header("InterfaceDefinition", &attributes, &[]));
         }
     }
     for f in &component.functions {

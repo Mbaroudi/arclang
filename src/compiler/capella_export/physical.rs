@@ -391,7 +391,7 @@ pub(super) fn write(context: &mut Context, pa: &PhysicalArchitecture, above_root
                 held.next();
             }
             let root_id = super::added_root_physical(&id);
-            let mut root = El::new("ownedPhysicalComponents", "pa:PhysicalComponent", &root_id).attr("name", "Physical System");
+            let mut root = El::new("ownedPhysicalComponents", "pa:PhysicalComponent", &root_id).attr("name", "Physical System").attr("description", super::ADDED_ROOT);
             let mut first_part = El::new("ownedFeatures", "cs:Part", &part_id(&first.id)).attr("name", &first.name).attr("abstractType", &format!("#{}", first.id));
             deploy(&mut first_part, first);
             root.push(first_part);
@@ -433,7 +433,7 @@ pub(super) fn write(context: &mut Context, pa: &PhysicalArchitecture, above_root
         }
         // Capella wants one root component (DWF_DC_38): as in its own skeleton.
         let root = super::added_root_physical(&id);
-        pkg.push(El::new("ownedPhysicalComponents", "pa:PhysicalComponent", &root).attr("name", "Physical System"));
+        pkg.push(El::new("ownedPhysicalComponents", "pa:PhysicalComponent", &root).attr("name", "Physical System").attr("description", super::ADDED_ROOT));
         pkg.push(El::new("ownedParts", "cs:Part", &derived(&format!("{root}:part"))).attr("name", "Physical System").attr("abstractType", &format!("#{root}")));
     }
     level.push(pkg);

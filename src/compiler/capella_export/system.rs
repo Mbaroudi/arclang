@@ -178,7 +178,7 @@ pub(super) fn write(context: &mut Context, sa: &SystemAnalysis, above_root: Opti
     if sa.components.is_empty() {
         let cid = super::added_root_system(&id);
         let (el, part) = component(context, &cid, "System", false, &[], &Default::default());
-        components.push(el);
+        components.push(el.attr("description", super::ADDED_ROOT));
         parts.push(part);
     }
     for c in &sa.components {

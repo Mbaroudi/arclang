@@ -405,8 +405,10 @@ pub(super) fn owned_ports(e: &mut Exporter<'_>, ports: &[ComponentPort], attribu
 }
 
 /// The port definition of a port carrying `interface`: one per interface, in the level.
+/// A port that carries nothing is of `'Untyped port'`: plain `Port` would
+/// hide the `Port` every port definition inherits from the library (#317).
 pub(super) fn port_def(interface: &str) -> String {
-    if interface.is_empty() { "Port".to_string() } else { text::name(&format!("{interface} port")) }
+    text::name(&if interface.is_empty() { "Untyped port".to_string() } else { format!("{interface} port") })
 }
 
 /// The port definitions a level's ports use: the types of its ports.
