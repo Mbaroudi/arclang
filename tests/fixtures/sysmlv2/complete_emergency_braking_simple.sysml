@@ -51,6 +51,8 @@ package <EmergencyBrakingSystem> 'Automotive Emergency Braking System (AEB)' {
         metadata def Document;
         metadata def Risk;
         metadata def Resource;
+        metadata def Return;
+        metadata def Exception;
         metadata def allocated_component;
         metadata def involves;
         metadata def mission;

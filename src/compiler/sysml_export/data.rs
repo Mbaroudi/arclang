@@ -172,6 +172,10 @@ pub(super) fn write(e: &mut Exporter<'_>) {
                     let keyword = if is_value { "attribute" } else { "ref item" };
                     e.line(&format!("{keyword} {} : {ty};", text::name(&format!("element_{element}"))));
                 }
+                for parameter in &item.parameters {
+                    let line = parameter_line(e, parameter);
+                    e.line(&line);
+                }
             });
         }
         for class in &model.classes {
@@ -228,5 +232,27 @@ fn fields(e: &mut Exporter<'_>, fields: &[DataAttribute]) {
             Some(value) => e.line(&format!("{keyword} {} : {ty} default = {};", text::name(&field.name), text::string(value))),
             None => e.line(&format!("{keyword} {} : {ty};", text::name(&field.name))),
         }
+    }
+}
+
+/// A parameter of an operation, as a directed feature of its item: RETURN
+/// and EXCEPTION are outputs marked `#Return` and `#Exception` (#306).
+fn parameter_line(e: &mut Exporter<'_>, parameter: &crate::compiler::ast::ItemParameter) -> String {
+    let model = e.model;
+    let ty = type_reference(e, &parameter.type_ref);
+    let (direction, marker) = match parameter.direction.as_str() {
+        "OUT" => ("out", ""),
+        "INOUT" => ("inout", ""),
+        "RETURN" => ("out", "#Return "),
+        "EXCEPTION" => ("out", "#Exception "),
+        _ => ("in", ""),
+    };
+    let bounds = parameter.multiplicity.as_deref().map(|m| format!(" [{m}]")).unwrap_or_default();
+    let name = text::name(&parameter.name);
+    let is_value = model.data_types.iter().any(|d| id_of(&d.attributes, &d.id) == parameter.type_ref || d.name == parameter.type_ref);
+    if is_value {
+        format!("{direction} {marker}attribute {name} : {ty}{bounds};")
+    } else {
+        format!("{direction} ref {marker}item {name} : {ty}{bounds};")
     }
 }
